@@ -1,7 +1,13 @@
-const socket = io();
+const SUPABASE_URL = 'https://supabase.co';
+const SUPABASE_KEY = 'sb_publishable_XJ8ajg1cf4Xtor4uhK2Nzw_EgYvY_IK';
+
+const sb = supabase.createClient(SUPABASE_URL, SUPABASE_KEY);
+
 let me = null, usersList = [], currentTarget = null, typingTimer = null, mediaRecorder = null, audioChunks = [], pendingAvatarUrl = '';
 const unreadCounts = {};
-let activeContacts = new Set(); // Только те, с кем есть диалог
+let activeContacts = new Set();
+let onlineUsers = new Set();
+let realtimeChannel = null;
 
 window.addEventListener('DOMContentLoaded', () => {
   const savedUser = localStorage.getItem('avibe_user');
@@ -13,16 +19,81 @@ window.addEventListener('DOMContentLoaded', () => {
   }
 });
 
-function enterApp() {
+async function enterApp() {
   document.getElementById('auth-screen').classList.add('hidden');
   document.getElementById('app-screen').classList.remove('hidden');
-  // Загружаем сохраненный список собеседников для этого аккаунта
   const savedChats = JSON.parse(localStorage.getItem(`avibe_chats_${me.login}`) || '[]');
   activeContacts = new Set(savedChats);
   updateMyCard();
-  socket.emit('join', me.login);
+  await loadAllUsers();
+  setupRealtime();
 }
 
+async function loadAllUsers() {
+  const { data } = await sb.from('users').select('login, name, bio, avatar');
+  if (data) {
+    usersList = data.map(u => ({ ...u, online: onlineUsers.has(u.login) || u.login === me.login }));
+    const updatedMe = usersList.find(u => u.login === me.login);
+    if (updatedMe) {
+      me = { ...me, ...updatedMe };
+      localStorage.setItem('avibe_user', JSON.stringify(me));
+      updateMyCard();
+    }
+    renderChatsList();
+    if (currentTarget) updateChatHeader();
+  }
+}
+
+function setupRealtime() {
+  if (realtimeChannel) sb.removeChannel(realtimeChannel);
+
+  realtimeChannel = sb.channel('avibe-global', {
+    config: { presence: { key: me.login } }
+  });
+
+  realtimeChannel.on('postgres_changes', { event: '*', schema: 'public', table: 'messages' }, (payload) => {
+    if (payload.eventType === 'INSERT') handleIncomingMessage(payload.new);
+    if (payload.eventType === 'UPDATE') {
+      const existing = document.getElementById(`msg-${payload.new.id}`);
+      if (existing) existing.replaceWith(buildMessageEl(payload.new));
+    }
+    if (payload.eventType === 'DELETE') {
+      const existing = document.getElementById(`msg-${payload.old.id}`);
+      if (existing) existing.remove();
+    }
+  });
+
+  realtimeChannel.on('postgres_changes', { event: '*', schema: 'public', table: 'users' }, () => {
+    loadAllUsers();
+  });
+
+  realtimeChannel.on('broadcast', { event: 'typing' }, ({ payload }) => {
+    const { from, target, isTyping } = payload;
+    if (currentTarget === from && target === me.login) {
+      const statusEl = document.getElementById('chat-status');
+      if (isTyping) {
+        const senderObj = usersList.find(u => u.login === from);
+        statusEl.textContent = `${senderObj ? senderObj.name : from} печатает...`;
+      } else {
+        updateChatHeader();
+      }
+    }
+  });
+
+  realtimeChannel.on('presence', { event: 'sync' }, () => {
+    const state = realtimeChannel.presenceState();
+    onlineUsers = new Set(Object.keys(state));
+    usersList = usersList.map(u => ({ ...u, online: onlineUsers.has(u.login) || u.login === me.login }));
+    renderChatsList();
+    if (currentTarget) updateChatHeader();
+  });
+
+  realtimeChannel.subscribe(async (status) => {
+    if (status === 'SUBSCRIBED') {
+      await realtimeChannel.track({ online_at: new Date().toISOString() });
+    }
+  });
+}
 function addContactToList(login) {
   if (!login || login === me.login) return;
   activeContacts.add(login);
@@ -56,31 +127,30 @@ document.getElementById('auth-btn').onclick = handleAuth;
 document.getElementById('pass-input').onkeydown = (e) => { if (e.key === 'Enter') handleAuth(); };
 
 async function handleAuth() {
-  const login = document.getElementById('login-input').value.trim();
+  const login = document.getElementById('login-input').value.trim().toLowerCase();
   const password = document.getElementById('pass-input').value.trim();
   const errEl = document.getElementById('auth-error');
   errEl.textContent = '';
-  try {
-    const res = await fetch('/api/auth', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ login, password }) });
-    const data = await res.json();
-    if (!res.ok) { errEl.textContent = data.error || 'Ошибка входа'; return; }
-    me = data.user;
-    localStorage.setItem('avibe_user', JSON.stringify(me));
-    enterApp();
-  } catch (e) { errEl.textContent = 'Нет связи с сервером'; }
-}
 
-socket.on('users_update', (list) => {
-  usersList = list;
-  const updatedMe = list.find(u => u.login === me.login);
-  if (updatedMe) {
-    me = updatedMe;
-    localStorage.setItem('avibe_user', JSON.stringify(me));
-    updateMyCard();
+  if (login.length < 3) { errEl.textContent = 'Логин от 3 символов'; return; }
+  if (password.length < 4) { errEl.textContent = 'Пароль от 4 символов'; return; }
+
+  const { data: existing, error } = await sb.from('users').select('*').eq('login', login).maybeSingle();
+  if (error) { errEl.textContent = 'Ошибка подключения к базе'; return; }
+
+  if (existing) {
+    if (existing.password !== password) { errEl.textContent = 'Неверный пароль'; return; }
+    me = existing;
+  } else {
+    const newUser = { login, password, name: login, bio: 'Привет! Я использую AVibe.', avatar: '' };
+    const { error: insErr } = await sb.from('users').insert([newUser]);
+    if (insErr) { errEl.textContent = 'Ошибка регистрации'; return; }
+    me = newUser;
   }
-  renderChatsList();
-  if (currentTarget) updateChatHeader();
-});
+
+  localStorage.setItem('avibe_user', JSON.stringify(me));
+  enterApp();
+}
 
 function updateMyCard() {
   document.getElementById('my-name-display').textContent = me.name;
@@ -93,11 +163,10 @@ function updateMyCard() {
 document.getElementById('search-input').oninput = renderChatsList;
 
 function renderChatsList() {
-  const query = document.getElementById('search-input').value.trim().toLowerCase();
+  const query = document.getElementById('search-input').value.trim().toLowerCase().replace(/^@/, '');
   const container = document.getElementById('chats-list');
   container.innerHTML = '';
 
-  // Если в поиск ничего не введено — показываем только активные чаты
   const filtered = usersList.filter(u => {
     if (u.login === me.login) return false;
     if (query) return u.name.toLowerCase().includes(query) || u.login.includes(query);
@@ -121,7 +190,7 @@ function renderChatsList() {
   });
 }
 
-function selectChat(targetLogin) {
+async function selectChat(targetLogin) {
   currentTarget = targetLogin;
   addContactToList(targetLogin);
   document.getElementById('search-input').value = '';
@@ -132,8 +201,16 @@ function selectChat(targetLogin) {
   document.getElementById('chat-header').classList.remove('hidden');
   document.getElementById('messages-container').classList.remove('hidden');
   document.getElementById('chat-input-bar').classList.remove('hidden');
-  socket.emit('load_chat', { target: targetLogin });
   document.getElementById('chat-panel').classList.remove('mobile-hidden');
+
+  const chatId = getDirectChatId(me.login, targetLogin);
+  const box = document.getElementById('messages-container');
+  box.innerHTML = '';
+
+  const { data } = await sb.from('messages').select('*').eq('chat_id', chatId).order('created_at', { ascending: true });
+  if (data && currentTarget === targetLogin) {
+    data.forEach(appendMessage);
+  }
 }
 
 document.getElementById('back-btn').onclick = () => {
@@ -181,8 +258,15 @@ document.getElementById('avatar-file-input').onchange = async (e) => {
   if (url) { pendingAvatarUrl = url; const preview = document.getElementById('edit-avatar-preview'); preview.src = url; preview.classList.remove('hidden'); }
 };
 
-document.getElementById('save-profile-btn').onclick = () => {
-  socket.emit('update_profile', { name: document.getElementById('edit-name').value, bio: document.getElementById('edit-bio').value, avatar: pendingAvatarUrl });
+document.getElementById('save-profile-btn').onclick = async () => {
+  const newName = document.getElementById('edit-name').value.trim() || me.login;
+  const newBio = document.getElementById('edit-bio').value.trim();
+  await sb.from('users').update({ name: newName, bio: newBio, avatar: pendingAvatarUrl }).eq('login', me.login);
+  me.name = newName;
+  me.bio = newBio;
+  me.avatar = pendingAvatarUrl;
+  localStorage.setItem('avibe_user', JSON.stringify(me));
+  updateMyCard();
   document.getElementById('profile-modal').classList.add('hidden');
 };
 document.getElementById('close-profile-btn').onclick = () => document.getElementById('profile-modal').classList.add('hidden');
@@ -196,38 +280,52 @@ const msgInput = document.getElementById('msg-input');
 document.getElementById('send-btn').onclick = sendTextMessage;
 msgInput.onkeydown = (e) => { if (e.key === 'Enter') sendTextMessage(); };
 
-function sendTextMessage() {
+async function sendTextMessage() {
   const text = msgInput.value.trim();
   if (!text || !currentTarget) return;
-  socket.emit('send_message', { target: currentTarget, text });
-  playSound('send');
   msgInput.value = '';
-  socket.emit('typing', { target: currentTarget, isTyping: false });
+  sendTypingState(false);
+  await createMessage({ text });
+  playSound('send');
+}
+
+async function createMessage({ text = '', mediaUrl = '', mediaType = '' }) {
+  const msg = {
+    id: Date.now().toString(36) + Math.random().toString(36).slice(2, 7),
+    chat_id: getDirectChatId(me.login, currentTarget),
+    sender: me.login,
+    text,
+    media_url: mediaUrl,
+    media_type: mediaType,
+    edited: false,
+    reactions: {},
+    created_at: Date.now()
+  };
+  await sb.from('messages').insert([msg]);
+}
+
+function sendTypingState(isTyping) {
+  if (!realtimeChannel || !currentTarget) return;
+  realtimeChannel.send({
+    type: 'broadcast',
+    event: 'typing',
+    payload: { from: me.login, target: currentTarget, isTyping }
+  });
 }
 
 msgInput.oninput = () => {
   if (!currentTarget) return;
-  socket.emit('typing', { target: currentTarget, isTyping: true });
+  sendTypingState(true);
   clearTimeout(typingTimer);
-  typingTimer = setTimeout(() => socket.emit('typing', { target: currentTarget, isTyping: false }), 2000);
+  typingTimer = setTimeout(() => sendTypingState(false), 2000);
 };
-
-socket.on('user_typing', ({ from, target, isTyping }) => {
-  if (currentTarget === from && target === me.login) {
-    const statusEl = document.getElementById('chat-status');
-    if (isTyping) {
-      const senderObj = usersList.find(u => u.login === from);
-      statusEl.textContent = `${senderObj ? senderObj.name : from} печатает...`;
-    } else updateChatHeader();
-  }
-});
 
 document.getElementById('media-input').onchange = async (e) => {
   const file = e.target.files[0];
   if (!file || !currentTarget) return;
   const url = await uploadFile(file);
   if (url) {
-    socket.emit('send_message', { target: currentTarget, mediaUrl: url, mediaType: file.type.startsWith('video') ? 'video' : 'image' });
+    await createMessage({ mediaUrl: url, mediaType: file.type.startsWith('video') ? 'video' : 'image' });
     playSound('send');
   }
   e.target.value = '';
@@ -245,7 +343,7 @@ recordBtn.onclick = async () => {
       mediaRecorder.onstop = async () => {
         stream.getTracks().forEach(t => t.stop());
         const url = await uploadFile(new Blob(audioChunks, { type: 'audio/webm' }), 'voice.webm');
-        if (url) { socket.emit('send_message', { target: currentTarget, mediaUrl: url, mediaType: 'voice' }); playSound('send'); }
+        if (url) { await createMessage({ mediaUrl: url, mediaType: 'voice' }); playSound('send'); }
       };
       mediaRecorder.start();
       recordBtn.classList.add('recording');
@@ -259,50 +357,30 @@ recordBtn.onclick = async () => {
 };
 
 async function uploadFile(fileOrBlob, filename) {
-  const fd = new FormData();
-  if (filename) fd.append('file', fileOrBlob, filename); else fd.append('file', fileOrBlob);
-  const res = await fetch('/api/upload', { method: 'POST', body: fd });
-  if (!res.ok) return null;
-  const data = await res.json();
-  return data.url;
+  const ext = (filename || fileOrBlob.name || 'file.bin').split('.').pop();
+  const path = `${Date.now()}_${Math.random().toString(36).slice(2, 7)}.${ext}`;
+  const { error } = await sb.storage.from('media').upload(path, fileOrBlob);
+  if (error) { alert('Ошибка загрузки файла'); return null; }
+  const { data } = sb.storage.from('media').getPublicUrl(path);
+  return data.publicUrl;
 }
 
-socket.on('chat_history', ({ target, messages }) => {
-  if (target !== currentTarget) return;
-  const box = document.getElementById('messages-container');
-  box.innerHTML = '';
-  messages.forEach(appendMessage);
-});
-
-socket.on('new_message', (msg) => {
+function handleIncomingMessage(msg) {
   const isForMe = msg.chat_id.startsWith('dm:') && msg.chat_id.split(':').includes(me.login);
   if (!isForMe) return;
 
-  // Если нам написал новый человек, автоматически добавляем его в список чатов
-  if (msg.sender !== me.login) {
-    addContactToList(msg.sender);
-  }
+  if (msg.sender !== me.login) addContactToList(msg.sender);
 
   const activeChatId = currentTarget ? getDirectChatId(me.login, currentTarget) : null;
   if (msg.chat_id === activeChatId) {
-    appendMessage(msg);
+    if (!document.getElementById(`msg-${msg.id}`)) appendMessage(msg);
     if (msg.sender !== me.login) playSound('receive');
   } else if (msg.sender !== me.login) {
     unreadCounts[msg.sender] = (unreadCounts[msg.sender] || 0) + 1;
     renderChatsList();
     playSound('receive');
   }
-});
-
-socket.on('update_message', (msg) => {
-  const existing = document.getElementById(`msg-${msg.id}`);
-  if (existing) existing.replaceWith(buildMessageEl(msg));
-});
-
-socket.on('remove_message', ({ id }) => {
-  const existing = document.getElementById(`msg-${id}`);
-  if (existing) existing.remove();
-});
+}
 
 function appendMessage(msg) {
   const box = document.getElementById('messages-container');
@@ -344,15 +422,35 @@ function buildMessageEl(msg) {
   return row;
 }
 
-window.toggleReaction = (id, emoji) => socket.emit('toggle_reaction', { id, emoji });
-window.deleteMessage = (id) => { if (confirm('Удалить сообщение?')) socket.emit('delete_message', id); };
-window.editMessage = (id) => {
+window.toggleReaction = async (id, emoji) => {
+  const { data } = await sb.from('messages').select('reactions').eq('id', id).single();
+  if (!data) return;
+  const reactions = data.reactions || {};
+  const list = reactions[emoji] || [];
+  if (list.includes(me.login)) {
+    reactions[emoji] = list.filter(u => u !== me.login);
+    if (reactions[emoji].length === 0) delete reactions[emoji];
+  } else {
+    reactions[emoji] = [...list, me.login];
+  }
+  await sb.from('messages').update({ reactions }).eq('id', id);
+};
+
+window.deleteMessage = async (id) => {
+  if (confirm('Удалить сообщение?')) {
+    await sb.from('messages').delete().eq('id', id);
+  }
+};
+
+window.editMessage = async (id) => {
   const row = document.getElementById(`msg-${id}`);
   const oldText = row.querySelector('.msg-text')?.textContent || '';
   const newText = prompt('Редактировать сообщение:', oldText);
-  if (newText !== null && newText.trim()) socket.emit('edit_message', { id, newText: newText.trim() });
+  if (newText !== null && newText.trim()) {
+    await sb.from('messages').update({ text: newText.trim(), edited: true }).eq('id', id);
+  }
 };
 
 function escapeHtml(str) {
-  return String(str).replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;').replace(/"/g, '&quot;');
+return String(str).replace(/&/g, '&').replace(/</g, '<').replace(/>/g, '>').replace(/"/g, '"');
 }
