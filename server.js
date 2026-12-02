@@ -11,10 +11,12 @@ const app = express();
 const server = http.createServer(app);
 const io = new Server(server);
 
-const uploadsDir = path.join(__dirname, '..', 'uploads');
+const uploadsDir = path.join(__dirname, 'uploads');
 if (!fs.existsSync(uploadsDir)) fs.mkdirSync(uploadsDir);
 
-app.use(express.static(path.join(__dirname, '..', 'public')));
+                                             
+app.use(express.static(__dirname));
+
 app.use('/uploads', express.static(uploadsDir));
 app.use(express.json());
 
