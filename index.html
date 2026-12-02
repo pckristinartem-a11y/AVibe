@@ -1,0 +1,109 @@
+<!DOCTYPE html>
+<html lang="ru">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no">
+  <title>AVibe — Мессенджер</title>
+  <link rel="stylesheet" href="style.css">
+</head>
+<body>
+  <div id="auth-screen" class="auth-screen">
+    <div class="auth-card">
+      <div class="brand-logo center-logo">
+        <svg width="36" height="36" viewBox="0 0 36 36" fill="none"><defs><linearGradient id="g1" x1="0" y1="0" x2="36" y2="36" gradientUnits="userSpaceOnUse"><stop offset="0%" stop-color="#38bdf8"/><stop offset="100%" stop-color="#818cf8"/></linearGradient></defs><rect x="2" y="2" width="32" height="32" rx="10" fill="url(#g1)"/><path d="M18 9L11 26H14.5L16 22H20L21.5 26H25L18 9ZM17 19L18 15.5L19 19H17Z" fill="#0f172a"/><circle cx="26.5" cy="11.5" r="2" fill="#0f172a"/></svg>
+        <span>AVibe</span>
+      </div>
+      <p class="auth-subtitle">Вход или мгновенная регистрация</p>
+      <input type="text" id="login-input" placeholder="Логин (от 3 символов)" autocomplete="username">
+      <input type="password" id="pass-input" placeholder="Пароль (от 4 символов)" autocomplete="current-password">
+      <button id="auth-btn" class="primary-btn">Продолжить</button>
+      <p id="auth-error" class="error-text"></p>
+    </div>
+  </div>
+
+  <div id="app-screen" class="app-layout hidden">
+    <aside class="sidebar" id="sidebar">
+      <div class="sidebar-top">
+        <div class="brand-logo">
+          <svg width="28" height="28" viewBox="0 0 36 36" fill="none"><defs><linearGradient id="g2" x1="0" y1="0" x2="36" y2="36" gradientUnits="userSpaceOnUse"><stop offset="0%" stop-color="#38bdf8"/><stop offset="100%" stop-color="#818cf8"/></linearGradient></defs><rect x="2" y="2" width="32" height="32" rx="10" fill="url(#g2)"/><path d="M18 9L11 26H14.5L16 22H20L21.5 26H25L18 9ZM17 19L18 15.5L19 19H17Z" fill="#0f172a"/><circle cx="26.5" cy="11.5" r="2" fill="#0f172a"/></svg>
+          <span>AVibe</span>
+        </div>
+        <button id="open-profile-btn" class="icon-circle-btn" title="Настройки профиля">⚙️</button>
+      </div>
+      <div class="my-mini-profile">
+        <img id="my-avatar-mini" src="" alt="" class="avatar hidden">
+        <div id="my-avatar-fallback" class="avatar-fallback">A</div>
+        <div class="mini-info">
+          <div id="my-name-display" class="mini-name">Загрузка...</div>
+          <div id="my-bio-display" class="mini-bio">...</div>
+        </div>
+      </div>
+      <div class="search-box">
+        <input type="text" id="search-input" placeholder="🔍 Поиск по имени или @логину...">
+      </div>
+      <div class="chats-list" id="chats-list"></div>
+    </aside>
+
+    <main class="chat-panel mobile-hidden" id="chat-panel">
+      <div id="empty-chat-screen" class="empty-chat-placeholder">
+        <div style="font-size: 46px;">💬</div>
+        <div>Выберите собеседника, чтобы начать общение</div>
+      </div>
+      <header class="chat-header hidden" id="chat-header">
+        <button id="back-btn" class="mobile-back-btn">←</button>
+        <div class="chat-header-info" id="chat-header-clickable" title="Нажмите, чтобы посмотреть профиль">
+          <img id="chat-avatar" src="" alt="" class="avatar hidden">
+          <div id="chat-avatar-fallback" class="avatar-fallback">U</div>
+          <div>
+            <h3 id="chat-title">Имя</h3>
+            <div id="chat-status" class="chat-status">в сети</div>
+          </div>
+        </div>
+      </header>
+      <div class="messages-container hidden" id="messages-container"></div>
+      <div id="recording-banner" class="recording-banner hidden">
+        <span class="pulse-dot"></span> Идет запись голосового... Нажмите 🎤 чтобы отправить
+      </div>
+      <div class="chat-input-bar hidden" id="chat-input-bar">
+        <label class="tool-btn" title="Прикрепить фото или видео">📎<input type="file" id="media-input" accept="image/*,video/*" hidden></label>
+        <input type="text" id="msg-input" placeholder="Сообщение..." autocomplete="off">
+        <button id="record-btn" class="tool-btn" title="Записать голосовое">🎤</button>
+        <button id="send-btn" class="send-btn" title="Отправить">➤</button>
+      </div>
+    </main>
+  </div>
+
+  <div id="profile-modal" class="modal-backdrop hidden">
+    <div class="modal-card">
+      <h3>Мой профиль</h3>
+      <div class="avatar-upload-box">
+        <img id="edit-avatar-preview" src="" class="avatar-large hidden">
+        <label class="secondary-btn small-btn">📷 Выбрать фото профиля<input type="file" id="avatar-file-input" accept="image/*" hidden></label>
+      </div>
+      <label class="field-label">Отображаемое имя</label>
+      <input type="text" id="edit-name" placeholder="Ваше имя">
+      <label class="field-label">О себе</label>
+      <textarea id="edit-bio" rows="3" placeholder="Расскажите о себе..."></textarea>
+      <div class="modal-buttons">
+        <button id="save-profile-btn" class="primary-btn">Сохранить</button>
+        <button id="close-profile-btn" class="secondary-btn">Отмена</button>
+      </div>
+      <button id="logout-btn" class="secondary-btn" style="color: #ef4444; margin-top: 4px;">🚪 Выйти из аккаунта</button>
+    </div>
+  </div>
+
+  <div id="user-info-modal" class="modal-backdrop hidden">
+    <div class="modal-card center-text">
+      <img id="view-user-avatar" src="" class="avatar-large hidden">
+      <div id="view-user-fallback" class="avatar-large-fallback">U</div>
+      <h3 id="view-user-name">Имя</h3>
+      <p id="view-user-login" class="muted-text">@login</p>
+      <div class="bio-box" id="view-user-bio">О себе</div>
+      <button id="close-user-info-btn" class="secondary-btn" style="width:100%; margin-top:12px;">Закрыть</button>
+    </div>
+  </div>
+
+  <script src="/socket.io/socket.io.js"></script>
+  <script src="app.js"></script>
+</body>
+</html>

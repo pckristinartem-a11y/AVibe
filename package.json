@@ -1,0 +1,14 @@
+{
+  "name": "avibe-messenger",
+  "version": "1.0.0",
+  "main": "server/server.js",
+  "engines": { "node": ">=20.0.0" },
+  "scripts": { "start": "node server/server.js" },
+  "dependencies": {
+    "bcryptjs": "^2.4.3",
+    "better-sqlite3": "^11.7.0",
+    "express": "^4.19.2",
+    "multer": "^1.4.5-lts.1",
+    "socket.io": "^4.7.5"
+  }
+}
