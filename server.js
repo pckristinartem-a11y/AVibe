@@ -11,16 +11,13 @@ const app = express();
 const server = http.createServer(app);
 const io = new Server(server);
 
-const uploadsDir = path.join(__dirname, 'uploads');
-if (!fs.existsSync(uploadsDir)) fs.mkdirSync(uploadsDir);
+const uploadsDir = fs.existsSync('/data') ? '/data/uploads' : path.join(__dirname, '..', 'uploads');
+if (!fs.existsSync(uploadsDir)) fs.mkdirSync(uploadsDir, { recursive: true });
 
-                                             
-app.use(express.static(__dirname));
-
+app.use(express.static(path.join(__dirname, '..', 'public')));
 app.use('/uploads', express.static(uploadsDir));
 app.use(express.json());
 
-// Настройка сохранения файлов (аватарки, фото, видео, голосовые)
 const storage = multer.diskStorage({
   destination: uploadsDir,
   filename: (req, file, cb) => {
@@ -28,29 +25,20 @@ const storage = multer.diskStorage({
     cb(null, `${Date.now()}-${Math.round(Math.random() * 1e6)}${ext}`);
   }
 });
-const upload = multer({ storage, limits: { fileSize: 50 * 1024 * 1024 } }); // лимит 50 МБ
+const upload = multer({ storage, limits: { fileSize: 50 * 1024 * 1024 } });
+const onlineUsers = new Map();
 
-// Отслеживание онлайн-статуса в памяти
-const onlineUsers = new Map(); // login -> Set(socket.id)
-
-// Хелпер для формирования ID личного чата (одинаковый для обоих собеседников)
 function getDirectChatId(user1, user2) {
   return ['dm', ...[user1, user2].sort()].join(':');
 }
 
-// --- API РОУТЫ ---
-
-// Регистрация и вход
 app.post('/api/auth', (req, res) => {
   const login = (req.body.login || '').trim().toLowerCase();
   const password = (req.body.password || '').trim();
-
   if (login.length < 3 || password.length < 4) {
     return res.status(400).json({ error: 'Логин от 3 символов, пароль от 4' });
   }
-
   let user = db.prepare('SELECT * FROM users WHERE login = ?').get(login);
-
   if (!user) {
     const hash = bcrypt.hashSync(password, 8);
     db.prepare('INSERT INTO users (login, password, name) VALUES (?, ?, ?)').run(login, hash, login);
@@ -61,24 +49,17 @@ app.post('/api/auth', (req, res) => {
     }
     delete user.password;
   }
-
   res.json({ user });
 });
 
-// Загрузка медиафайлов
 app.post('/api/upload', upload.single('file'), (req, res) => {
   if (!req.file) return res.status(400).json({ error: 'Ошибка загрузки файла' });
   res.json({ url: `/uploads/${req.file.filename}` });
 });
 
-// --- WEBSOCKETS (РЕАЛЬНОЕ ВРЕМЯ) ---
-
 function broadcastUsers() {
   const allUsers = db.prepare('SELECT login, name, bio, avatar FROM users').all();
-  const list = allUsers.map(u => ({
-    ...u,
-    online: onlineUsers.has(u.login)
-  }));
+  const list = allUsers.map(u => ({ ...u, online: onlineUsers.has(u.login) }));
   io.emit('users_update', list);
 }
 
@@ -92,7 +73,6 @@ io.on('connection', (socket) => {
     broadcastUsers();
   });
 
-  // Загрузка истории выбранного чата (общий 'global' или личный по логину собеседника)
   socket.on('load_chat', ({ target }) => {
     if (!currentUser) return;
     const chatId = target === 'global' ? 'global' : getDirectChatId(currentUser, target);
@@ -101,15 +81,12 @@ io.on('connection', (socket) => {
     socket.emit('chat_history', { target, messages: formatted });
   });
 
-  // Обновление профиля (имя, о себе, аватарка)
   socket.on('update_profile', ({ name, bio, avatar }) => {
     if (!currentUser) return;
-    db.prepare('UPDATE users SET name = ?, bio = ?, avatar = ? WHERE login = ?')
-      .run(name.trim() || currentUser, bio.trim(), avatar, currentUser);
+    db.prepare('UPDATE users SET name = ?, bio = ?, avatar = ? WHERE login = ?').run(name.trim() || currentUser, bio.trim(), avatar, currentUser);
     broadcastUsers();
   });
 
-  // Отправка сообщения
   socket.on('send_message', ({ target, text, mediaUrl, mediaType }) => {
     if (!currentUser) return;
     const chatId = target === 'global' ? 'global' : getDirectChatId(currentUser, target);
@@ -124,16 +101,10 @@ io.on('connection', (socket) => {
       reactions: '{}',
       created_at: Date.now()
     };
-
-    db.prepare(`
-      INSERT INTO messages (id, chat_id, sender, text, media_url, media_type, edited, reactions, created_at)
-      VALUES (@id, @chat_id, @sender, @text, @media_url, @media_type, @edited, @reactions, @created_at)
-    `).run(msg);
-
+    db.prepare(`INSERT INTO messages (id, chat_id, sender, text, media_url, media_type, edited, reactions, created_at) VALUES (@id, @chat_id, @sender, @text, @media_url, @media_type, @edited, @reactions, @created_at)`).run(msg);
     io.emit('new_message', { ...msg, reactions: {} });
   });
 
-  // Редактирование сообщения
   socket.on('edit_message', ({ id, newText }) => {
     const row = db.prepare('SELECT * FROM messages WHERE id = ?').get(id);
     if (row && row.sender === currentUser && newText.trim()) {
@@ -143,7 +114,6 @@ io.on('connection', (socket) => {
     }
   });
 
-  // Удаление сообщения
   socket.on('delete_message', (id) => {
     const row = db.prepare('SELECT * FROM messages WHERE id = ?').get(id);
     if (row && row.sender === currentUser) {
@@ -152,26 +122,20 @@ io.on('connection', (socket) => {
     }
   });
 
-  // Реакции на сообщения
   socket.on('toggle_reaction', ({ id, emoji }) => {
     if (!currentUser) return;
     const row = db.prepare('SELECT * FROM messages WHERE id = ?').get(id);
     if (!row) return;
-
     const reactions = JSON.parse(row.reactions || '{}');
     if (!reactions[emoji]) reactions[emoji] = [];
-
     const idx = reactions[emoji].indexOf(currentUser);
     if (idx === -1) reactions[emoji].push(currentUser);
     else reactions[emoji].splice(idx, 1);
-
     if (reactions[emoji].length === 0) delete reactions[emoji];
-
     db.prepare('UPDATE messages SET reactions = ? WHERE id = ?').run(JSON.stringify(reactions), id);
     io.emit('update_message', { ...row, reactions });
   });
 
-  // Статус "печатает..."
   socket.on('typing', ({ target, isTyping }) => {
     if (!currentUser) return;
     socket.broadcast.emit('user_typing', { from: currentUser, target, isTyping });
@@ -189,4 +153,3 @@ io.on('connection', (socket) => {
 
 const PORT = process.env.PORT || 3000;
 server.listen(PORT, () => console.log(`🚀 Сервер AVibe запущен на порту ${PORT}`));
-
