@@ -1,7 +1,9 @@
 const Database = require('better-sqlite3');
 const path = require('path');
+const fs = require('fs');
 
-const db = new Database(path.join(__dirname, 'avibe.db'));
+const dbPath = fs.existsSync('/data') ? '/data/avibe.db' : path.join(__dirname, 'avibe.db');
+const db = new Database(dbPath);
 db.pragma('journal_mode = WAL');
 
 db.exec(`
@@ -12,6 +14,7 @@ db.exec(`
     bio TEXT DEFAULT 'Привет! Я использую AVibe.',
     avatar TEXT DEFAULT ''
   );
+
   CREATE TABLE IF NOT EXISTS messages (
     id TEXT PRIMARY KEY,
     chat_id TEXT NOT NULL,
