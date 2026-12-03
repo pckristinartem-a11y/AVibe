@@ -1,9 +1,11 @@
 {
   "name": "avibe-messenger",
   "version": "1.0.0",
+  "description": "Современный мессенджер AVibe",
   "main": "server/server.js",
-  "engines": { "node": ">=20.0.0" },
-  "scripts": { "start": "node server/server.js" },
+  "scripts": {
+    "start": "node server/server.js"
+  },
   "dependencies": {
     "bcryptjs": "^2.4.3",
     "better-sqlite3": "^11.7.0",
