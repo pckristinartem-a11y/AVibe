@@ -1,4 +1,4 @@
-const SUPABASE_URL = 'https://uqndurowqvsoxcxwgwst.supabase.co';
+const SUPABASE_URL = 'https://supabase.co';
 const SUPABASE_KEY = 'sb_publishable_XJ8ajg1cf4Xtor4uhK2Nzw_EgYvY_IK';
 
 let sb = null;
@@ -86,6 +86,7 @@ function setupRealtime() {
       }
     });
 }
+
 function addContactToList(login) {
   if (!login || login === me.login) return;
   activeContacts.add(login);
@@ -209,6 +210,7 @@ document.getElementById('back-btn').onclick = () => {
   renderChatsList();
   document.getElementById('chat-panel').classList.add('mobile-hidden');
 };
+
 function updateChatHeader() {
   const p = usersList.find(u => u.login === currentTarget);
   if (!p) return;
@@ -236,233 +238,224 @@ document.getElementById('chat-header-clickable').onclick = () => {
   const img = document.getElementById('view-user-avatar');
   const fb = document.getElementById('view-user-fallback');
   if (p.avatar) {
-    img.src = p.avatar;
-    img.classList.remove('hidden');
-    fb.classList.add('hidden');
-  } else {
-    fb.textContent = p.name.charAt(0).toUpperCase();
-    fb.classList.remove('hidden');
-    img.classList.add('hidden');
-  }
-  document.getElementById('user-info-modal').classList.remove('hidden');
+img.src = p.avatar;
+img.classList.remove('hidden');
+fb.classList.add('hidden');
+} else {
+fb.textContent = p.name.charAt(0).toUpperCase();
+fb.classList.remove('hidden');
+img.classList.add('hidden');
+}
+document.getElementById('user-info-modal').classList.remove('hidden');
 };
-
 document.getElementById('close-user-info-btn').onclick = () => {
-  document.getElementById('user-info-modal').classList.add('hidden');
+document.getElementById('user-info-modal').classList.add('hidden');
 };
-
 document.getElementById('open-profile-btn').onclick = () => {
-  pendingAvatarUrl = me.avatar || '';
-  document.getElementById('edit-name').value = me.name;
-  document.getElementById('edit-bio').value = me.bio || '';
-  const prev = document.getElementById('edit-avatar-preview');
-  if (pendingAvatarUrl) {
-    prev.src = pendingAvatarUrl;
-    prev.classList.remove('hidden');
-  } else {
-    prev.classList.add('hidden');
-  }
-  document.getElementById('profile-modal').classList.remove('hidden');
+pendingAvatarUrl = me.avatar || '';
+document.getElementById('edit-name').value = me.name;
+document.getElementById('edit-bio').value = me.bio || '';
+const prev = document.getElementById('edit-avatar-preview');
+if (pendingAvatarUrl) {
+prev.src = pendingAvatarUrl;
+prev.classList.remove('hidden');
+} else {
+prev.classList.add('hidden');
+}
+document.getElementById('profile-modal').classList.remove('hidden');
 };
-
 document.getElementById('avatar-file-input').onchange = async (e) => {
-  const file = e.target.files[0];
-  if (!file) return;
-  const url = await uploadFile(file);
-  if (url) {
-    pendingAvatarUrl = url;
-    const prev = document.getElementById('edit-avatar-preview');
-    prev.src = url;
-    prev.classList.remove('hidden');
-  }
+const file = e.target.files[0];
+if (!file) return;
+const url = await uploadFile(file);
+if (url) {
+pendingAvatarUrl = url;
+const prev = document.getElementById('edit-avatar-preview');
+prev.src = url;
+prev.classList.remove('hidden');
+}
 };
-
 document.getElementById('save-profile-btn').onclick = async () => {
-  const name = document.getElementById('edit-name').value.trim() || me.login;
-  const bio = document.getElementById('edit-bio').value.trim();
-  await sb.from('users').update({ name, bio, avatar: pendingAvatarUrl }).eq('login', me.login);
-  Object.assign(me, { name, bio, avatar: pendingAvatarUrl });
-  localStorage.setItem('avibe_user', JSON.stringify(me));
-  updateMyCard();
-  document.getElementById('profile-modal').classList.add('hidden');
+const name = document.getElementById('edit-name').value.trim() || me.login;
+const bio = document.getElementById('edit-bio').value.trim();
+await sb.from('users').update({ name, bio, avatar: pendingAvatarUrl }).eq('login', me.login);
+Object.assign(me, { name, bio, avatar: pendingAvatarUrl });
+localStorage.setItem('avibe_user', JSON.stringify(me));
+updateMyCard();
+document.getElementById('profile-modal').classList.add('hidden');
 };
-
 document.getElementById('close-profile-btn').onclick = () => {
-  document.getElementById('profile-modal').classList.add('hidden');
+document.getElementById('profile-modal').classList.add('hidden');
 };
-
 document.getElementById('logout-btn').onclick = () => {
-  localStorage.removeItem('avibe_user');
-  location.reload();
+localStorage.removeItem('avibe_user');
+location.reload();
 };
-
 const msgInput = document.getElementById('msg-input');
 document.getElementById('send-btn').onclick = sendTextMessage;
 msgInput.onkeydown = (e) => { if (e.key === 'Enter') sendTextMessage(); };
-
 async function sendTextMessage() {
-  const text = msgInput.value.trim();
-  if (!text || !currentTarget) return;
-  msgInput.value = '';
-  sendTypingState(false);
-  await createMessage({ text });
-  playSound('send');
+const text = msgInput.value.trim();
+if (!text || !currentTarget) return;
+msgInput.value = '';
+sendTypingState(false);
+const ok = await createMessage({ text });
+if (ok) playSound('send');
 }
-
 async function createMessage({ text = '', mediaUrl = '', mediaType = '' }) {
-  await sb.from('messages').insert([{
-    id: Date.now().toString(36) + Math.random().toString(36).slice(2, 7),
-    chat_id: getDirectChatId(me.login, currentTarget),
-    sender: me.login,
-    text,
-    media_url: mediaUrl,
-    media_type: mediaType,
-    edited: false,
-    reactions: {},
-    created_at: Date.now()
-  }]);
+const msg = {
+id: Date.now().toString(36) + Math.random().toString(36).slice(2, 7),
+chat_id: getDirectChatId(me.login, currentTarget),
+sender: me.login,
+text,
+media_url: mediaUrl,
+media_type: mediaType,
+edited: false,
+reactions: {},
+created_at: Date.now()
+};
+const { error } = await sb.from('messages').insert([msg]);
+if (error) {
+alert('Ошибка базы при отправке: ' + error.message);
+return false;
 }
-
+appendMessage(msg);
+return true;
+}
 function sendTypingState(isTyping) {
-  if (!realtimeChannel || !currentTarget) return;
-  realtimeChannel.send({
-    type: 'broadcast',
-    event: 'typing',
-    payload: { from: me.login, target: currentTarget, isTyping }
-  });
+if (!realtimeChannel || !currentTarget) return;
+realtimeChannel.send({
+type: 'broadcast',
+event: 'typing',
+payload: { from: me.login, target: currentTarget, isTyping }
+});
 }
-
 msgInput.oninput = () => {
-  if (!currentTarget) return;
-  sendTypingState(true);
-  clearTimeout(typingTimer);
-  typingTimer = setTimeout(() => sendTypingState(false), 2000);
+if (!currentTarget) return;
+sendTypingState(true);
+clearTimeout(typingTimer);
+typingTimer = setTimeout(() => sendTypingState(false), 2000);
 };
-
 document.getElementById('media-input').onchange = async (e) => {
-  const file = e.target.files[0];
-  if (!file || !currentTarget) return;
-  const url = await uploadFile(file);
-  if (url) {
-    const type = file.type.startsWith('video') ? 'video' : 'image';
-    await createMessage({ mediaUrl: url, mediaType: type });
-    playSound('send');
-  }
-  e.target.value = '';
+const file = e.target.files[0];
+if (!file || !currentTarget) return;
+const url = await uploadFile(file);
+if (url) {
+const type = file.type.startsWith('video') ? 'video' : 'image';
+const ok = await createMessage({ mediaUrl: url, mediaType: type });
+if (ok) playSound('send');
+}
+e.target.value = '';
 };
-
 const recordBtn = document.getElementById('record-btn');
 const recBanner = document.getElementById('recording-banner');
 recordBtn.onclick = async () => {
-  if (!currentTarget) return;
-  if (!mediaRecorder || mediaRecorder.state === 'inactive') {
-    try {
-      const stream = await navigator.mediaDevices.getUserMedia({ audio: true });
-      mediaRecorder = new MediaRecorder(stream);
-      audioChunks = [];
-      mediaRecorder.ondataavailable = (e) => audioChunks.push(e.data);
-      mediaRecorder.onstop = async () => {
-        stream.getTracks().forEach(t => t.stop());
-        const blob = new Blob(audioChunks, { type: 'audio/webm' });
-        const url = await uploadFile(blob, 'voice.webm');
-        if (url) {
-          await createMessage({ mediaUrl: url, mediaType: 'voice' });
-          playSound('send');
-        }
-      };
-      mediaRecorder.start();
-      recordBtn.classList.add('recording');
-      recBanner.classList.remove('hidden');
-    } catch (err) { alert('Разрешите доступ к микрофону'); }
-  } else {
-    mediaRecorder.stop();
-    recordBtn.classList.remove('recording');
-    recBanner.classList.add('hidden');
-  }
+if (!currentTarget) return;
+if (!mediaRecorder || mediaRecorder.state === 'inactive') {
+try {
+const stream = await navigator.mediaDevices.getUserMedia({ audio: true });
+mediaRecorder = new MediaRecorder(stream);
+audioChunks = [];
+mediaRecorder.ondataavailable = (e) => audioChunks.push(e.data);
+mediaRecorder.onstop = async () => {
+stream.getTracks().forEach(t => t.stop());
+const blob = new Blob(audioChunks, { type: 'audio/webm' });
+const url = await uploadFile(blob, 'voice.webm');
+if (url) {
+const ok = await createMessage({ mediaUrl: url, mediaType: 'voice' });
+if (ok) playSound('send');
+}
 };
-
+mediaRecorder.start();
+recordBtn.classList.add('recording');
+recBanner.classList.remove('hidden');
+} catch (err) { alert('Разрешите доступ к микрофону'); }
+} else {
+mediaRecorder.stop();
+recordBtn.classList.remove('recording');
+recBanner.classList.add('hidden');
+}
+};
 async function uploadFile(fileOrBlob, filename) {
-  const ext = (filename || fileOrBlob.name || 'file.bin').split('.').pop();
-  const path = Date.now() + '_' + Math.random().toString(36).slice(2, 7) + '.' + ext;
-  const { error } = await sb.storage.from('media').upload(path, fileOrBlob);
-  if (error) { alert('Ошибка загрузки файла'); return null; }
-  return sb.storage.from('media').getPublicUrl(path).data.publicUrl;
+const ext = (filename || fileOrBlob.name || 'file.bin').split('.').pop();
+const path = Date.now() + '_' + Math.random().toString(36).slice(2, 7) + '.' + ext;
+const { error } = await sb.storage.from('media').upload(path, fileOrBlob);
+if (error) { alert('Ошибка загрузки файла: ' + error.message); return null; }
+return sb.storage.from('media').getPublicUrl(path).data.publicUrl;
 }
-
 function handleIncomingMessage(msg) {
-  if (!msg.chat_id.startsWith('dm:') || !msg.chat_id.split(':').includes(me.login)) return;
-  if (msg.sender !== me.login) addContactToList(msg.sender);
-  const activeId = currentTarget ? getDirectChatId(me.login, currentTarget) : null;
-  if (msg.chat_id === activeId) {
-    if (!document.getElementById('msg-' + msg.id)) appendMessage(msg);
-    if (msg.sender !== me.login) playSound('receive');
-  } else if (msg.sender !== me.login) {
-    unreadCounts[msg.sender] = (unreadCounts[msg.sender] || 0) + 1;
-    renderChatsList();
-    playSound('receive');
-  }
+if (!msg.chat_id.startsWith('dm:') || !msg.chat_id.split(':').includes(me.login)) return;
+if (msg.sender !== me.login) addContactToList(msg.sender);
+const activeId = currentTarget ? getDirectChatId(me.login, currentTarget) : null;
+if (msg.chat_id === activeId) {
+if (!document.getElementById('msg-' + msg.id)) appendMessage(msg);
+if (msg.sender !== me.login) playSound('receive');
+} else if (msg.sender !== me.login) {
+unreadCounts[msg.sender] = (unreadCounts[msg.sender] || 0) + 1;
+renderChatsList();
+playSound('receive');
 }
-
+}
 function appendMessage(msg) {
-  const box = document.getElementById('messages-container');
-  box.appendChild(buildMessageEl(msg));
-  box.scrollTop = box.scrollHeight;
+if (document.getElementById('msg-' + msg.id)) return;
+const box = document.getElementById('messages-container');
+box.appendChild(buildMessageEl(msg));
+box.scrollTop = box.scrollHeight;
 }
-
 function buildMessageEl(msg) {
-  const isMine = msg.sender === me.login;
-  const row = document.createElement('div');
-  row.id = 'msg-' + msg.id;
-  row.className = 'msg-row ' + (isMine ? 'mine' : 'other');
-  const timeStr = new Date(msg.created_at).toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' });
-  let mediaHtml = '';
-  if (msg.media_type === 'image') mediaHtml = '<img src="' + msg.media_url + '" class="msg-media">';
-  if (msg.media_type === 'video') mediaHtml = '<video src="' + msg.media_url + '" class="msg-media" controls></video>';
-  if (msg.media_type === 'voice') mediaHtml = '<audio src="' + msg.media_url + '" class="msg-audio" controls></audio>';
-  const reactionsHtml = Object.entries(msg.reactions || {}).map(([emoji, users]) =>
-    '<span class="reaction-chip" onclick="toggleReaction(\'' + msg.id + '\', \'' + emoji + '\')">' + emoji + ' ' + users.length + '</span>'
-  ).join('');
-  const editBtn = isMine && msg.text ? '<button onclick="editMessage(\'' + msg.id + '\')">✏️</button>' : '';
-  const delBtn = isMine ? '<button onclick="deleteMessage(\'' + msg.id + '\')">🗑️</button>' : '';
-  row.innerHTML = '<div class="msg-bubble">' +
-    (msg.text ? '<div class="msg-text">' + escapeHtml(msg.text) + '</div>' : '') +
-    mediaHtml +
-    (reactionsHtml ? '<div class="reactions-list">' + reactionsHtml + '</div>' : '') +
-    '<div class="msg-meta">' + (msg.edited ? 'изм. • ' : '') + timeStr + '</div></div>' +
-    '<div class="msg-tools">' +
-    '<button onclick="toggleReaction(\'' + msg.id + '\', \'👍\')">👍</button>' +
-    '<button onclick="toggleReaction(\'' + msg.id + '\', \'❤️\')">❤️</button>' +
-    '<button onclick="toggleReaction(\'' + msg.id + '\', \'🔥\')">🔥</button>' +
-    editBtn + delBtn + '</div>';
-  return row;
+const isMine = msg.sender === me.login;
+const row = document.createElement('div');
+row.id = 'msg-' + msg.id;
+row.className = 'msg-row ' + (isMine ? 'mine' : 'other');
+const timeStr = new Date(msg.created_at).toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' });
+let mediaHtml = '';
+if (msg.media_type === 'image') mediaHtml = '';
+if (msg.media_type === 'video') mediaHtml = '';
+if (msg.media_type === 'voice') mediaHtml = '';
+const reactionsHtml = Object.entries(msg.reactions || {}).map(([emoji, users]) =>
+'' + emoji + ' ' + users.length + ''
+).join('');
+const editBtn = isMine && msg.text ? '✏️' : '';
+const delBtn = isMine ? '🗑️' : '';
+row.innerHTML = '' +
+(msg.text ? '' + escapeHtml(msg.text) + '' : '') +
+mediaHtml +
+(reactionsHtml ? '' + reactionsHtml + '' : '') +
+'' + (msg.edited ? 'изм. • ' : '') + timeStr + '' +
+'' +
+'👍' +
+'❤️' +
+'🔥' +
+editBtn + delBtn + '';
+return row;
 }
-
 window.toggleReaction = async (id, emoji) => {
-  const { data } = await sb.from('messages').select('reactions').eq('id', id).single();
-  if (!data) return;
-  const reactions = data.reactions || {};
-  const list = reactions[emoji] || [];
-  if (list.includes(me.login)) {
-    reactions[emoji] = list.filter(u => u !== me.login);
-    if (!reactions[emoji].length) delete reactions[emoji];
-  } else {
-    reactions[emoji] = [...list, me.login];
-  }
-  await sb.from('messages').update({ reactions }).eq('id', id);
+const { data } = await sb.from('messages').select('reactions').eq('id', id).single();
+if (!data) return;
+const reactions = data.reactions || {};
+const list = reactions[emoji] || [];
+if (list.includes(me.login)) {
+reactions[emoji] = list.filter(u => u !== me.login);
+if (!reactions[emoji].length) delete reactions[emoji];
+} else {
+reactions[emoji] = [...list, me.login];
+}
+await sb.from('messages').update({ reactions }).eq('id', id);
 };
-
 window.deleteMessage = async (id) => {
-  if (confirm('Удалить сообщение?')) await sb.from('messages').delete().eq('id', id);
+if (confirm('Удалить сообщение?')) await sb.from('messages').delete().eq('id', id);
 };
-
 window.editMessage = async (id) => {
-  const oldText = document.getElementById('msg-' + id).querySelector('.msg-text')?.textContent || '';
-  const newText = prompt('Редактировать сообщение:', oldText);
-  if (newText !== null && newText.trim()) {
-    await sb.from('messages').update({ text: newText.trim(), edited: true }).eq('id', id);
-  }
+const oldText = document.getElementById('msg-' + id).querySelector('.msg-text')?.textContent || '';
+const newText = prompt('Редактировать сообщение:', oldText);
+if (newText !== null && newText.trim()) {
+await sb.from('messages').update({ text: newText.trim(), edited: true }).eq('id', id);
+}
 };
-
 function escapeHtml(str) {
-return String(str).replace(/&/g, '&').replace(/</g, '<').replace(/>/g, '>').replace(/"/g, '"');
+return String(str)
+.replace(/&/g, '&')
+.replace(/</g, '<')
+.replace(/>/g, '>')
+.replace(/"/g, '"');
 }
