@@ -1,3 +1,17 @@
+const APP_VERSION = 'v1.0';
+const APP_UPDATES = [
+  {
+    version: 'v1.0',
+    date: '04.12.2026',
+    items: [
+      'Запуск мессенджера AVibe в сети',
+      'Мгновенная регистрация и поиск друзей по @логину',
+      'Текстовые сообщения, реакции, голосовые и медиа',
+      'Автоподключение для работы с ПК и мобильного 4G'
+    ]
+  }
+];
+
 const DIRECT_SUPABASE_URL = 'https://supabase.co';
 const PROXY_SUPABASE_URL = 'https://workers.dev';
 const SUPABASE_KEY = 'sb_publishable_XJ8ajg1cf4Xtor4uhK2Nzw_EgYvY_IK';
@@ -23,6 +37,7 @@ const unreadCounts = {};
 let activeContacts = new Set(), onlineUsers = new Set(), realtimeChannel = null;
 
 window.addEventListener('DOMContentLoaded', async () => {
+  initUpdatesModal();
   await ensureWorkingClient();
   const savedUser = localStorage.getItem('avibe_user');
   if (savedUser) {
@@ -30,6 +45,26 @@ window.addEventListener('DOMContentLoaded', async () => {
     catch (e) { localStorage.removeItem('avibe_user'); }
   }
 });
+
+function initUpdatesModal() {
+  const btn = document.getElementById('open-updates-btn');
+  const modal = document.getElementById('updates-modal');
+  const closeBtn = document.getElementById('close-updates-btn');
+  const listEl = document.getElementById('updates-list');
+  if (!btn || !modal || !listEl) return;
+
+  btn.textContent = APP_VERSION;
+  listEl.innerHTML = APP_UPDATES.map(u =>
+    '<div style="margin-bottom: 14px; padding-bottom: 10px; border-bottom: 1px solid rgba(148,163,184,0.2);">' +
+    '<div style="font-weight: 700; color: #38bdf8; margin-bottom: 4px;">' + escapeHtml(u.version) + ' <span style="font-weight:400; color:#94a3b8; font-size:12px;">(' + escapeHtml(u.date) + ')</span></div>' +
+    '<ul style="margin: 0; padding-left: 18px; color: #e2e8f0;">' +
+    u.items.map(i => '<li>' + escapeHtml(i) + '</li>').join('') +
+    '</ul></div>'
+  ).join('');
+
+  btn.onclick = () => modal.classList.remove('hidden');
+  closeBtn.onclick = () => modal.classList.add('hidden');
+}
 
 async function enterApp() {
   document.getElementById('auth-screen').classList.add('hidden');
@@ -212,39 +247,36 @@ function renderChatsList() {
       : '<div class="avatar-fallback">' + u.name.charAt(0).toUpperCase() + '</div>';
     const count = unreadCounts[u.login] || 0;
     const badge = count > 0 ? '<div class="unread-badge">' + count + '</div>' : '';
-    const dot = '<span class="status-dot' + (u.online ? ' online' : '') + '"></span>';
-    item.innerHTML = '<div class="avatar-wrap">' + av + dot + '</div>' +
-      '<div class="chat-item-info"><div class="chat-item-name">' + escapeHtml(u.name) + '</div>' +
-      '<div class="chat-item-sub">' + escapeHtml(u.bio || '@' + u.login) + '</div></div>' + badge;
-    item.onclick = () => selectChat(u.login);
-    container.appendChild(item);
-  });
+const dot = '';
+item.innerHTML = '' + av + dot + '' +
+'' + escapeHtml(u.name) + '' +
+'' + escapeHtml(u.bio || '@' + u.login) + '' + badge;
+item.onclick = () => selectChat(u.login);
+container.appendChild(item);
+});
 }
-
 async function selectChat(targetLogin) {
-  currentTarget = targetLogin;
-  addContactToList(targetLogin);
-  document.getElementById('search-input').value = '';
-  unreadCounts[targetLogin] = 0;
-  renderChatsList();
-  updateChatHeader();
-  document.getElementById('empty-chat-screen').classList.add('hidden');
-  ['chat-header', 'messages-container', 'chat-input-bar'].forEach(id => document.getElementById(id).classList.remove('hidden'));
-  document.getElementById('chat-panel').classList.remove('mobile-hidden');
-  const box = document.getElementById('messages-container');
-  box.innerHTML = '';
-  const { data } = await sb.from('messages').select('*')
-    .eq('chat_id', getDirectChatId(me.login, targetLogin))
-    .order('created_at', { ascending: true });
-  if (data && currentTarget === targetLogin) data.forEach(appendMessage);
+currentTarget = targetLogin;
+addContactToList(targetLogin);
+document.getElementById('search-input').value = '';
+unreadCounts[targetLogin] = 0;
+renderChatsList();
+updateChatHeader();
+document.getElementById('empty-chat-screen').classList.add('hidden');
+['chat-header', 'messages-container', 'chat-input-bar'].forEach(id => document.getElementById(id).classList.remove('hidden'));
+document.getElementById('chat-panel').classList.remove('mobile-hidden');
+const box = document.getElementById('messages-container');
+box.innerHTML = '';
+const { data } = await sb.from('messages').select('*')
+.eq('chat_id', getDirectChatId(me.login, targetLogin))
+.order('created_at', { ascending: true });
+if (data && currentTarget === targetLogin) data.forEach(appendMessage);
 }
-
 document.getElementById('back-btn').onclick = () => {
-  currentTarget = null;
-  renderChatsList();
-  document.getElementById('chat-panel').classList.add('mobile-hidden');
+currentTarget = null;
+renderChatsList();
+document.getElementById('chat-panel').classList.add('mobile-hidden');
 };
-
 function updateChatHeader() {
 const p = usersList.find(u => u.login === currentTarget);
 if (!p) return;
