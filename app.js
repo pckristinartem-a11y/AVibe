@@ -28,7 +28,11 @@ async function enterApp() {
 }
 
 async function loadAllUsers() {
-  const { data } = await sb.from('users').select('login, name, bio, avatar');
+  const { data, error } = await sb.from('users').select('login, name, bio, avatar');
+  if (error) {
+    alert('Ошибка загрузки пользователей: ' + error.message);
+    return;
+  }
   if (!data) return;
   usersList = data.map(u => ({
     ...u,
@@ -155,7 +159,10 @@ function updateMyCard() {
   }
 }
 
-document.getElementById('search-input').oninput = renderChatsList;
+document.getElementById('search-input').oninput = async () => {
+  if (!usersList.length) await loadAllUsers();
+  renderChatsList();
+};
 
 function renderChatsList() {
   const query = document.getElementById('search-input').value.trim().toLowerCase().replace(/^@/, '');
@@ -234,10 +241,10 @@ document.getElementById('chat-header-clickable').onclick = () => {
   if (!p) return;
   document.getElementById('view-user-name').textContent = p.name;
   document.getElementById('view-user-login').textContent = '@' + p.login;
-  document.getElementById('view-user-bio').textContent = p.bio || 'Пользователь ничего не указал о себе.';
-  const img = document.getElementById('view-user-avatar');
-  const fb = document.getElementById('view-user-fallback');
-  if (p.avatar) {
+document.getElementById('view-user-bio').textContent = p.bio || 'Пользователь ничего не указал о себе.';
+const img = document.getElementById('view-user-avatar');
+const fb = document.getElementById('view-user-fallback');
+if (p.avatar) {
 img.src = p.avatar;
 img.classList.remove('hidden');
 fb.classList.add('hidden');
