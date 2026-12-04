@@ -12,8 +12,8 @@ const APP_UPDATES = [
   }
 ];
 
-const DIRECT_SUPABASE_URL = 'https://supabase.co';
-const PROXY_SUPABASE_URL = 'https://workers.dev';
+const DIRECT_SUPABASE_URL = 'https://' + 'uqndurowqvsoxcxwgwst' + '.supabase.co';
+const PROXY_SUPABASE_URL = 'https://' + 'avibe.pckristinartem' + '.workers.dev';
 const SUPABASE_KEY = 'sb_publishable_XJ8ajg1cf4Xtor4uhK2Nzw_EgYvY_IK';
 
 let sb = window.supabase.createClient(DIRECT_SUPABASE_URL, SUPABASE_KEY);
