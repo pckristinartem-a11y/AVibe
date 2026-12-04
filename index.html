@@ -4,7 +4,7 @@
   <meta charset="UTF-8">
   <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no">
   <title>AVibe — Мессенджер</title>
-  <link rel="stylesheet" href="style.css?v=3">
+  <link rel="stylesheet" href="style.css?v=4">
   <link rel="manifest" href="manifest.json">
   <meta name="theme-color" content="#0f172a">
   <script>
@@ -38,10 +38,11 @@
           <span>AVibe</span>
         </div>
         <div style="display:flex; align-items:center; gap:8px;">
-          <button id="open-updates-btn" class="secondary-btn" style="padding:4px 10px; font-size:12px; border-radius:999px;" title="Что нового">v1.0</button>
+          <button id="open-updates-btn" class="secondary-btn" style="padding:4px 10px; font-size:12px; border-radius:999px;" title="Что нового">v1.1</button>
           <button id="open-profile-btn" class="icon-circle-btn" title="Настройки профиля">⚙️</button>
         </div>
       </div>
+
       <div class="my-mini-profile">
         <img id="my-avatar-mini" src="" alt="" class="avatar hidden">
         <div id="my-avatar-fallback" class="avatar-fallback">A</div>
@@ -50,6 +51,9 @@
           <div id="my-bio-display" class="mini-bio">...</div>
         </div>
       </div>
+
+      <div class="stories-bar" id="stories-bar"></div>
+
       <div class="search-box">
         <input type="text" id="search-input" placeholder="🔍 Поиск по имени или @логину...">
       </div>
@@ -123,7 +127,43 @@
     </div>
   </div>
 
-  <script src="supabase.js?v=3"></script>
-  <script src="app.js?v=3"></script>
+  <div id="add-story-modal" class="modal-backdrop hidden">
+    <div class="modal-card">
+      <h3>✨ Новая история (на 24 часа)</h3>
+      <label class="secondary-btn small-btn" style="text-align:center;">🖼️ Прикрепить фото (необязательно)<input type="file" id="story-file-input" accept="image/*" hidden></label>
+      <img id="story-preview-img" src="" class="msg-media hidden" style="max-height:180px; margin: 4px auto;">
+      <textarea id="story-text-input" rows="3" placeholder="Напишите статус или подпись к фото..."></textarea>
+      <div style="display:flex; gap:8px; justify-content:center; margin:4px 0;">
+        <button type="button" class="color-dot" data-bg="linear-gradient(135deg, #2563eb, #7c3aed)" style="background:linear-gradient(135deg, #2563eb, #7c3aed);"></button>
+        <button type="button" class="color-dot" data-bg="linear-gradient(135deg, #059669, #0284c7)" style="background:linear-gradient(135deg, #059669, #0284c7);"></button>
+        <button type="button" class="color-dot" data-bg="linear-gradient(135deg, #db2777, #ea580c)" style="background:linear-gradient(135deg, #db2777, #ea580c);"></button>
+        <button type="button" class="color-dot" data-bg="linear-gradient(135deg, #1e293b, #0f172a)" style="background:linear-gradient(135deg, #1e293b, #0f172a);"></button>
+      </div>
+      <div class="modal-buttons">
+        <button id="publish-story-btn" class="primary-btn">Опубликовать</button>
+        <button id="close-add-story-btn" class="secondary-btn">Отмена</button>
+      </div>
+    </div>
+  </div>
+
+  <div id="view-story-modal" class="modal-backdrop hidden">
+    <div class="story-viewer-card" id="story-viewer-bg">
+      <div class="story-viewer-top">
+        <span id="story-viewer-author" style="font-weight:700;">@user</span>
+        <div style="display:flex; gap:8px; align-items:center;">
+          <span id="story-viewer-time" style="font-size:12px; opacity:0.8;">12:00</span>
+          <button id="delete-story-btn" class="hidden" style="background:rgba(0,0,0,0.4); border:none; color:#fca5a5; padding:4px 8px; border-radius:8px; cursor:pointer;">🗑️</button>
+          <button id="close-view-story-btn" style="background:rgba(0,0,0,0.4); border:none; color:#fff; width:30px; height:30px; border-radius:50%; cursor:pointer;">✕</button>
+        </div>
+      </div>
+      <div class="story-viewer-body">
+        <img id="story-viewer-img" src="" class="hidden">
+        <div id="story-viewer-text"></div>
+      </div>
+    </div>
+  </div>
+
+  <script src="supabase.js?v=4"></script>
+  <script src="app.js?v=4"></script>
 </body>
 </html>
