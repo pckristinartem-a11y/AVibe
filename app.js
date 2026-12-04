@@ -611,21 +611,34 @@ const reactionsHtml = Object.entries(msg.reactions || {}).map(([emoji, users]) =
 ).join('');
 const editBtn = isMine && msg.text ? '✏️' : '';
 const delBtn = isMine ? '🗑️' : '';
-row.innerHTML = '' +
+row.innerHTML =
+'' +
 (msg.text ? '' + escapeHtml(msg.text) + '' : '') +
 mediaHtml +
 (reactionsHtml ? '' + reactionsHtml + '' : '') +
 '' + (msg.edited ? 'изм. • ' : '') + timeStr + '' +
 '' +
+'' +
 '👍' +
 '❤️' +
 '🔥' +
-editBtn + delBtn + '';
+editBtn + delBtn +
+'';
 row.querySelector('.msg-bubble').onclick = () => {
 const wasOpen = row.classList.contains('show-tools');
 document.querySelectorAll('.msg-row.show-tools').forEach(el => el.classList.remove('show-tools'));
 if (!wasOpen) row.classList.add('show-tools');
 };
+row.querySelectorAll('.tool-react, .reaction-chip').forEach(btn => {
+btn.onclick = (e) => {
+e.stopPropagation();
+toggleReaction(msg.id, btn.dataset.emoji);
+};
+});
+const ed = row.querySelector('.tool-edit');
+if (ed) ed.onclick = (e) => { e.stopPropagation(); editMessage(msg.id); };
+const dl = row.querySelector('.tool-del');
+if (dl) dl.onclick = (e) => { e.stopPropagation(); deleteMessage(msg.id); };
 return row;
 }
 window.toggleReaction = async (id, emoji) => {
