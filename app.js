@@ -2,22 +2,19 @@ const DIRECT_SUPABASE_URL = 'https://supabase.co';
 const PROXY_SUPABASE_URL = 'https://workers.dev';
 const SUPABASE_KEY = 'sb_publishable_XJ8ajg1cf4Xtor4uhK2Nzw_EgYvY_IK';
 
-let sb = null;
-try { sb = window.supabase.createClient(DIRECT_SUPABASE_URL, SUPABASE_KEY); } catch (e) {}
+let sb = window.supabase.createClient(DIRECT_SUPABASE_URL, SUPABASE_KEY);
 
 async function ensureWorkingClient() {
   try {
-    const controller = new AbortController();
-    const timer = setTimeout(() => controller.abort(), 3000);
-    await fetch(DIRECT_SUPABASE_URL + '/rest/v1/', {
-      headers: { apikey: SUPABASE_KEY },
-      signal: controller.signal
+    const res = await fetch(DIRECT_SUPABASE_URL + '/rest/v1/', {
+      headers: { apikey: SUPABASE_KEY }
     });
-    clearTimeout(timer);
-    sb = window.supabase.createClient(DIRECT_SUPABASE_URL, SUPABASE_KEY);
-  } catch (e) {
-    sb = window.supabase.createClient(PROXY_SUPABASE_URL, SUPABASE_KEY);
-  }
+    if (res.ok || res.status === 401 || res.status === 404) {
+      sb = window.supabase.createClient(DIRECT_SUPABASE_URL, SUPABASE_KEY);
+      return;
+    }
+  } catch (e) {}
+  sb = window.supabase.createClient(PROXY_SUPABASE_URL, SUPABASE_KEY);
 }
 
 let me = null, usersList = [], currentTarget = null, typingTimer = null;
@@ -45,7 +42,13 @@ async function enterApp() {
 }
 
 async function loadAllUsers() {
-  const { data, error } = await sb.from('users').select('login, name, bio, avatar');
+  let { data, error } = await sb.from('users').select('login, name, bio, avatar');
+  if (error) {
+    sb = window.supabase.createClient(PROXY_SUPABASE_URL, SUPABASE_KEY);
+    const retry = await sb.from('users').select('login, name, bio, avatar');
+    data = retry.data;
+    error = retry.error;
+  }
   if (error) {
     alert('Ошибка загрузки пользователей: ' + error.message);
     return;
@@ -144,7 +147,13 @@ async function handleAuth() {
   if (password.length < 4) { errEl.textContent = 'Пароль от 4 символов'; return; }
 
   await ensureWorkingClient();
-  const { data: existing, error } = await sb.from('users').select('*').eq('login', login).maybeSingle();
+  let { data: existing, error } = await sb.from('users').select('*').eq('login', login).maybeSingle();
+  if (error) {
+    sb = window.supabase.createClient(PROXY_SUPABASE_URL, SUPABASE_KEY);
+    const retry = await sb.from('users').select('*').eq('login', login).maybeSingle();
+    existing = retry.data;
+    error = retry.error;
+  }
   if (error) { errEl.textContent = 'Ошибка базы: ' + error.message; return; }
 
   if (existing) {
@@ -237,11 +246,11 @@ document.getElementById('back-btn').onclick = () => {
 };
 
 function updateChatHeader() {
-  const p = usersList.find(u => u.login === currentTarget);
-  if (!p) return;
-  document.getElementById('chat-title').textContent = p.name;
-  document.getElementById('chat-status').textContent = p.online ? 'в сети' : 'не в сети';
-  const img = document.getElementById('chat-avatar');
+const p = usersList.find(u => u.login === currentTarget);
+if (!p) return;
+document.getElementById('chat-title').textContent = p.name;
+document.getElementById('chat-status').textContent = p.online ? 'в сети' : 'не в сети';
+const img = document.getElementById('chat-avatar');
 const fb = document.getElementById('chat-avatar-fallback');
 if (p.avatar) {
 img.src = p.avatar;
