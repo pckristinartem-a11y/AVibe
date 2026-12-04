@@ -7,7 +7,7 @@ const APP_UPDATES = [
       'Запуск мессенджера AVibe в сети',
       'Мгновенная регистрация и поиск друзей по @логину',
       'Текстовые сообщения, реакции, голосовые и медиа',
-      'Автоподключение для работы с ПК и мобильного 4G'
+      'Автопереключение канала связи для ПК и мобильного 4G'
     ]
   }
 ];
@@ -17,18 +17,13 @@ const PROXY_SUPABASE_URL = 'https://workers.dev';
 const SUPABASE_KEY = 'sb_publishable_XJ8ajg1cf4Xtor4uhK2Nzw_EgYvY_IK';
 
 let sb = window.supabase.createClient(DIRECT_SUPABASE_URL, SUPABASE_KEY);
+let usingProxy = false;
 
-async function ensureWorkingClient() {
-  try {
-    const res = await fetch(DIRECT_SUPABASE_URL + '/rest/v1/', {
-      headers: { apikey: SUPABASE_KEY }
-    });
-    if (res.ok || res.status === 401 || res.status === 404) {
-      sb = window.supabase.createClient(DIRECT_SUPABASE_URL, SUPABASE_KEY);
-      return;
-    }
-  } catch (e) {}
+function switchToProxy() {
+  if (usingProxy) return false;
+  usingProxy = true;
   sb = window.supabase.createClient(PROXY_SUPABASE_URL, SUPABASE_KEY);
+  return true;
 }
 
 let me = null, usersList = [], currentTarget = null, typingTimer = null;
@@ -36,9 +31,8 @@ let mediaRecorder = null, audioChunks = [], pendingAvatarUrl = '';
 const unreadCounts = {};
 let activeContacts = new Set(), onlineUsers = new Set(), realtimeChannel = null;
 
-window.addEventListener('DOMContentLoaded', async () => {
+window.addEventListener('DOMContentLoaded', () => {
   initUpdatesModal();
-  await ensureWorkingClient();
   const savedUser = localStorage.getItem('avibe_user');
   if (savedUser) {
     try { me = JSON.parse(savedUser); enterApp(); }
@@ -78,8 +72,7 @@ async function enterApp() {
 
 async function loadAllUsers() {
   let { data, error } = await sb.from('users').select('login, name, bio, avatar');
-  if (error) {
-    sb = window.supabase.createClient(PROXY_SUPABASE_URL, SUPABASE_KEY);
+  if (error && switchToProxy()) {
     const retry = await sb.from('users').select('login, name, bio, avatar');
     data = retry.data;
     error = retry.error;
@@ -181,10 +174,8 @@ async function handleAuth() {
   if (login.length < 3) { errEl.textContent = 'Логин от 3 символов'; return; }
   if (password.length < 4) { errEl.textContent = 'Пароль от 4 символов'; return; }
 
-  await ensureWorkingClient();
   let { data: existing, error } = await sb.from('users').select('*').eq('login', login).maybeSingle();
-  if (error) {
-    sb = window.supabase.createClient(PROXY_SUPABASE_URL, SUPABASE_KEY);
+  if (error && switchToProxy()) {
     const retry = await sb.from('users').select('*').eq('login', login).maybeSingle();
     existing = retry.data;
     error = retry.error;
@@ -247,13 +238,13 @@ function renderChatsList() {
       : '<div class="avatar-fallback">' + u.name.charAt(0).toUpperCase() + '</div>';
     const count = unreadCounts[u.login] || 0;
     const badge = count > 0 ? '<div class="unread-badge">' + count + '</div>' : '';
-const dot = '';
-item.innerHTML = '' + av + dot + '' +
-'' + escapeHtml(u.name) + '' +
-'' + escapeHtml(u.bio || '@' + u.login) + '' + badge;
-item.onclick = () => selectChat(u.login);
-container.appendChild(item);
-});
+    const dot = '<span class="status-dot' + (u.online ? ' online' : '') + '"></span>';
+    item.innerHTML = '<div class="avatar-wrap">' + av + dot + '</div>' +
+      '<div class="chat-item-info"><div class="chat-item-name">' + escapeHtml(u.name) + '</div>' +
+      '<div class="chat-item-sub">' + escapeHtml(u.bio || '@' + u.login) + '</div></div>' + badge;
+    item.onclick = () => selectChat(u.login);
+    container.appendChild(item);
+  });
 }
 async function selectChat(targetLogin) {
 currentTarget = targetLogin;
