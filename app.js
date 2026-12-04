@@ -1,15 +1,32 @@
-const SUPABASE_URL = 'https://workers.dev';
+const DIRECT_SUPABASE_URL = 'https://supabase.co';
+const PROXY_SUPABASE_URL = 'https://workers.dev';
 const SUPABASE_KEY = 'sb_publishable_XJ8ajg1cf4Xtor4uhK2Nzw_EgYvY_IK';
 
 let sb = null;
-try { sb = window.supabase.createClient(SUPABASE_URL, SUPABASE_KEY); } catch (e) {}
+try { sb = window.supabase.createClient(DIRECT_SUPABASE_URL, SUPABASE_KEY); } catch (e) {}
+
+async function ensureWorkingClient() {
+  try {
+    const controller = new AbortController();
+    const timer = setTimeout(() => controller.abort(), 3000);
+    await fetch(DIRECT_SUPABASE_URL + '/rest/v1/', {
+      headers: { apikey: SUPABASE_KEY },
+      signal: controller.signal
+    });
+    clearTimeout(timer);
+    sb = window.supabase.createClient(DIRECT_SUPABASE_URL, SUPABASE_KEY);
+  } catch (e) {
+    sb = window.supabase.createClient(PROXY_SUPABASE_URL, SUPABASE_KEY);
+  }
+}
 
 let me = null, usersList = [], currentTarget = null, typingTimer = null;
 let mediaRecorder = null, audioChunks = [], pendingAvatarUrl = '';
 const unreadCounts = {};
 let activeContacts = new Set(), onlineUsers = new Set(), realtimeChannel = null;
 
-window.addEventListener('DOMContentLoaded', () => {
+window.addEventListener('DOMContentLoaded', async () => {
+  await ensureWorkingClient();
   const savedUser = localStorage.getItem('avibe_user');
   if (savedUser) {
     try { me = JSON.parse(savedUser); enterApp(); }
@@ -126,6 +143,7 @@ async function handleAuth() {
   if (login.length < 3) { errEl.textContent = 'Логин от 3 символов'; return; }
   if (password.length < 4) { errEl.textContent = 'Пароль от 4 символов'; return; }
 
+  await ensureWorkingClient();
   const { data: existing, error } = await sb.from('users').select('*').eq('login', login).maybeSingle();
   if (error) { errEl.textContent = 'Ошибка базы: ' + error.message; return; }
 
@@ -224,23 +242,22 @@ function updateChatHeader() {
   document.getElementById('chat-title').textContent = p.name;
   document.getElementById('chat-status').textContent = p.online ? 'в сети' : 'не в сети';
   const img = document.getElementById('chat-avatar');
-  const fb = document.getElementById('chat-avatar-fallback');
-  if (p.avatar) {
-    img.src = p.avatar;
-    img.classList.remove('hidden');
-    fb.classList.add('hidden');
-  } else {
-    fb.textContent = p.name.charAt(0).toUpperCase();
-    fb.classList.remove('hidden');
-    img.classList.add('hidden');
-  }
+const fb = document.getElementById('chat-avatar-fallback');
+if (p.avatar) {
+img.src = p.avatar;
+img.classList.remove('hidden');
+fb.classList.add('hidden');
+} else {
+fb.textContent = p.name.charAt(0).toUpperCase();
+fb.classList.remove('hidden');
+img.classList.add('hidden');
 }
-
+}
 document.getElementById('chat-header-clickable').onclick = () => {
-  const p = usersList.find(u => u.login === currentTarget);
-  if (!p) return;
-  document.getElementById('view-user-name').textContent = p.name;
-  document.getElementById('view-user-login').textContent = '@' + p.login;
+const p = usersList.find(u => u.login === currentTarget);
+if (!p) return;
+document.getElementById('view-user-name').textContent = p.name;
+document.getElementById('view-user-login').textContent = '@' + p.login;
 document.getElementById('view-user-bio').textContent = p.bio || 'Пользователь ничего не указал о себе.';
 const img = document.getElementById('view-user-avatar');
 const fb = document.getElementById('view-user-fallback');
