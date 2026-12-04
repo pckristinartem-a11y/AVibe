@@ -246,6 +246,7 @@ function renderChatsList() {
     container.appendChild(item);
   });
 }
+
 async function selectChat(targetLogin) {
 currentTarget = targetLogin;
 addContactToList(targetLogin);
