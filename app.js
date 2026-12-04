@@ -7,7 +7,7 @@ const APP_UPDATES = [
       'Запуск мессенджера AVibe в сети',
       'Мгновенная регистрация и поиск друзей по @логину',
       'Текстовые сообщения, реакции, голосовые и медиа',
-      'Автопереключение канала связи для ПК и мобильного 4G'
+      'Автопереключение канала связи и стабильная доставка сообщений'
     ]
   }
 ];
@@ -29,7 +29,7 @@ function switchToProxy() {
 let me = null, usersList = [], currentTarget = null, typingTimer = null;
 let mediaRecorder = null, audioChunks = [], pendingAvatarUrl = '';
 const unreadCounts = {};
-let activeContacts = new Set(), onlineUsers = new Set(), realtimeChannel = null;
+let activeContacts = new Set(), onlineUsers = new Set(), realtimeChannel = null, syncTimer = null;
 
 window.addEventListener('DOMContentLoaded', () => {
   initUpdatesModal();
@@ -68,6 +68,28 @@ async function enterApp() {
   updateMyCard();
   await loadAllUsers();
   setupRealtime();
+  startFallbackSync();
+}
+
+function startFallbackSync() {
+  if (syncTimer) clearInterval(syncTimer);
+  syncTimer = setInterval(async () => {
+    if (!me) return;
+    if (currentTarget) {
+      const target = currentTarget;
+      const { data } = await sb.from('messages').select('*')
+        .eq('chat_id', getDirectChatId(me.login, target))
+        .order('created_at', { ascending: true });
+      if (data && currentTarget === target) {
+        data.forEach(msg => {
+          if (!document.getElementById('msg-' + msg.id)) {
+            appendMessage(msg);
+            if (msg.sender !== me.login) playSound('receive');
+          }
+        });
+      }
+    }
+  }, 2000);
 }
 
 async function loadAllUsers() {
@@ -213,7 +235,7 @@ function updateMyCard() {
 }
 
 document.getElementById('search-input').oninput = async () => {
-  if (!usersList.length) await loadAllUsers();
+  await loadAllUsers();
   renderChatsList();
 };
 
@@ -235,18 +257,17 @@ function renderChatsList() {
     item.className = 'chat-item' + (currentTarget === u.login ? ' active' : '');
     const av = u.avatar
       ? '<img src="' + u.avatar + '" class="avatar">'
-      : '<div class="avatar-fallback">' + u.name.charAt(0).toUpperCase() + '</div>';
-    const count = unreadCounts[u.login] || 0;
-    const badge = count > 0 ? '<div class="unread-badge">' + count + '</div>' : '';
-    const dot = '<span class="status-dot' + (u.online ? ' online' : '') + '"></span>';
-    item.innerHTML = '<div class="avatar-wrap">' + av + dot + '</div>' +
-      '<div class="chat-item-info"><div class="chat-item-name">' + escapeHtml(u.name) + '</div>' +
-      '<div class="chat-item-sub">' + escapeHtml(u.bio || '@' + u.login) + '</div></div>' + badge;
-    item.onclick = () => selectChat(u.login);
-    container.appendChild(item);
-  });
+: '' + u.name.charAt(0).toUpperCase() + '';
+const count = unreadCounts[u.login] || 0;
+const badge = count > 0 ? '' + count + '' : '';
+const dot = '';
+item.innerHTML = '' + av + dot + '' +
+'' + escapeHtml(u.name) + '' +
+'' + escapeHtml(u.bio || '@' + u.login) + '' + badge;
+item.onclick = () => selectChat(u.login);
+container.appendChild(item);
+});
 }
-
 async function selectChat(targetLogin) {
 currentTarget = targetLogin;
 addContactToList(targetLogin);
