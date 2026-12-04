@@ -35,7 +35,10 @@
           <svg width="28" height="28" viewBox="0 0 36 36" fill="none"><defs><linearGradient id="g2" x1="0" y1="0" x2="36" y2="36" gradientUnits="userSpaceOnUse"><stop offset="0%" stop-color="#38bdf8"/><stop offset="100%" stop-color="#818cf8"/></linearGradient></defs><rect x="2" y="2" width="32" height="32" rx="10" fill="url(#g2)"/><path d="M18 9L11 26H14.5L16 22H20L21.5 26H25L18 9ZM17 19L18 15.5L19 19H17Z" fill="#0f172a"/><circle cx="26.5" cy="11.5" r="2" fill="#0f172a"/></svg>
           <span>AVibe</span>
         </div>
-        <button id="open-profile-btn" class="icon-circle-btn" title="Настройки профиля">⚙️</button>
+        <div style="display:flex; align-items:center; gap:8px;">
+          <button id="open-updates-btn" class="secondary-btn" style="padding:4px 10px; font-size:12px; border-radius:999px;" title="Что нового">v1.0</button>
+          <button id="open-profile-btn" class="icon-circle-btn" title="Настройки профиля">⚙️</button>
+        </div>
       </div>
       <div class="my-mini-profile">
         <img id="my-avatar-mini" src="" alt="" class="avatar hidden">
@@ -110,7 +113,15 @@
     </div>
   </div>
 
-  <script src="supabase.js"></script>
-  <script src="app.js"></script>
+  <div id="updates-modal" class="modal-backdrop hidden">
+    <div class="modal-card">
+      <h3>🚀 Обновления AVibe</h3>
+      <div id="updates-list" style="max-height: 300px; overflow-y: auto; text-align: left; margin: 12px 0; font-size: 14px; line-height: 1.5;"></div>
+      <button id="close-updates-btn" class="primary-btn" style="width:100%;">Понятно</button>
+    </div>
+  </div>
+
+  <script src="supabase.js?v=2"></script>
+  <script src="app.js?v=2"></script>
 </body>
 </html>
