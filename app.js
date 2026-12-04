@@ -1,5 +1,15 @@
-const APP_VERSION = 'v1.0';
+const APP_VERSION = 'v1.1';
 const APP_UPDATES = [
+  {
+    version: 'v1.1',
+    date: '04.12.2026',
+    items: [
+      'Добавлены Истории (статусы на 24 часа) с фото и цветным фоном',
+      'Добавлена чёткая обводка пузырей сообщений',
+      'Время сообщения уменьшено и перенесено в правый нижний угол',
+      'Панель реакций скрыта — появляется при наведении или нажатии на сообщение'
+    ]
+  },
   {
     version: 'v1.0',
     date: '04.12.2026',
@@ -7,7 +17,7 @@ const APP_UPDATES = [
       'Запуск мессенджера AVibe в сети',
       'Мгновенная регистрация и поиск друзей по @логину',
       'Текстовые сообщения, реакции, голосовые и медиа',
-      'Автопереключение канала связи и стабильная доставка сообщений'
+      'Автопереключение канала связи для ПК и мобильного 4G'
     ]
   }
 ];
@@ -26,13 +36,15 @@ function switchToProxy() {
   return true;
 }
 
-let me = null, usersList = [], currentTarget = null, typingTimer = null;
+let me = null, usersList = [], storiesList = [], currentTarget = null, typingTimer = null;
 let mediaRecorder = null, audioChunks = [], pendingAvatarUrl = '';
+let pendingStoryImg = '', selectedStoryBg = 'linear-gradient(135deg, #2563eb, #7c3aed)';
 const unreadCounts = {};
 let activeContacts = new Set(), onlineUsers = new Set(), realtimeChannel = null, syncTimer = null;
 
 window.addEventListener('DOMContentLoaded', () => {
   initUpdatesModal();
+  initStoriesUI();
   const savedUser = localStorage.getItem('avibe_user');
   if (savedUser) {
     try { me = JSON.parse(savedUser); enterApp(); }
@@ -60,6 +72,117 @@ function initUpdatesModal() {
   closeBtn.onclick = () => modal.classList.add('hidden');
 }
 
+function initStoriesUI() {
+  document.querySelectorAll('.color-dot').forEach(dot => {
+    dot.onclick = () => { selectedStoryBg = dot.dataset.bg; };
+  });
+  const fileIn = document.getElementById('story-file-input');
+  if (fileIn) {
+    fileIn.onchange = async (e) => {
+      const file = e.target.files[0];
+      if (!file) return;
+      const url = await uploadFile(file);
+      if (url) {
+        pendingStoryImg = url;
+        const prev = document.getElementById('story-preview-img');
+        prev.src = url;
+        prev.classList.remove('hidden');
+      }
+    };
+  }
+  const pubBtn = document.getElementById('publish-story-btn');
+  if (pubBtn) {
+    pubBtn.onclick = async () => {
+      const text = document.getElementById('story-text-input').value.trim();
+      if (!text && !pendingStoryImg) return alert('Добавьте текст или фото для истории');
+      const story = {
+        id: Date.now().toString(36) + Math.random().toString(36).slice(2, 6),
+        author: me.login,
+        text,
+        media_url: pendingStoryImg,
+        bg_color: selectedStoryBg,
+        created_at: Date.now()
+      };
+      const { error } = await sb.from('stories').insert([story]);
+      if (error) return alert('Создайте таблицу stories в Supabase: ' + error.message);
+      document.getElementById('add-story-modal').classList.add('hidden');
+      document.getElementById('story-text-input').value = '';
+      pendingStoryImg = '';
+      document.getElementById('story-preview-img').classList.add('hidden');
+      await loadStories();
+    };
+  }
+  const closeAdd = document.getElementById('close-add-story-btn');
+  if (closeAdd) closeAdd.onclick = () => document.getElementById('add-story-modal').classList.add('hidden');
+  const closeView = document.getElementById('close-view-story-btn');
+  if (closeView) closeView.onclick = () => document.getElementById('view-story-modal').classList.add('hidden');
+}
+
+async function loadStories() {
+  const bar = document.getElementById('stories-bar');
+  if (!bar) return;
+  const dayAgo = Date.now() - 24 * 60 * 60 * 1000;
+  const { data, error } = await sb.from('stories').select('*').gte('created_at', dayAgo).order('created_at', { ascending: false });
+  if (error) return;
+  storiesList = data || [];
+  renderStoriesBar();
+}
+
+function renderStoriesBar() {
+  const bar = document.getElementById('stories-bar');
+  if (!bar) return;
+  bar.innerHTML = '';
+
+  const addItem = document.createElement('div');
+  addItem.className = 'story-item';
+  addItem.innerHTML = '<div class="story-ring add-ring"><div class="story-ring-inner">+</div></div><div class="story-name">Статус</div>';
+  addItem.onclick = () => document.getElementById('add-story-modal').classList.remove('hidden');
+  bar.appendChild(addItem);
+
+  const seenAuthors = new Set();
+  storiesList.forEach(s => {
+    if (seenAuthors.has(s.author)) return;
+    seenAuthors.add(s.author);
+    const u = usersList.find(x => x.login === s.author) || { name: s.author, avatar: '' };
+    const item = document.createElement('div');
+    item.className = 'story-item';
+    const inner = u.avatar ? '<img src="' + u.avatar + '">' : escapeHtml(u.name.charAt(0).toUpperCase());
+    item.innerHTML = '<div class="story-ring"><div class="story-ring-inner">' + inner + '</div></div>' +
+      '<div class="story-name">' + escapeHtml(u.name) + '</div>';
+    item.onclick = () => openStoryViewer(s);
+    bar.appendChild(item);
+  });
+}
+
+function openStoryViewer(story) {
+  const modal = document.getElementById('view-story-modal');
+  const bg = document.getElementById('story-viewer-bg');
+  const u = usersList.find(x => x.login === story.author);
+  bg.style.background = story.bg_color || 'linear-gradient(135deg, #2563eb, #7c3aed)';
+  document.getElementById('story-viewer-author').textContent = u ? u.name : '@' + story.author;
+  document.getElementById('story-viewer-time').textContent = new Date(story.created_at).toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' });
+  const img = document.getElementById('story-viewer-img');
+  if (story.media_url) {
+    img.src = story.media_url;
+    img.classList.remove('hidden');
+  } else {
+    img.classList.add('hidden');
+  }
+  document.getElementById('story-viewer-text').textContent = story.text || '';
+  const delBtn = document.getElementById('delete-story-btn');
+  if (story.author === me.login) {
+    delBtn.classList.remove('hidden');
+    delBtn.onclick = async () => {
+      await sb.from('stories').delete().eq('id', story.id);
+      modal.classList.add('hidden');
+      await loadStories();
+    };
+  } else {
+    delBtn.classList.add('hidden');
+  }
+  modal.classList.remove('hidden');
+}
+
 async function enterApp() {
   document.getElementById('auth-screen').classList.add('hidden');
   document.getElementById('app-screen').classList.remove('hidden');
@@ -67,6 +190,7 @@ async function enterApp() {
   activeContacts = new Set(saved);
   updateMyCard();
   await loadAllUsers();
+  await loadStories();
   setupRealtime();
   startFallbackSync();
 }
@@ -115,6 +239,7 @@ async function loadAllUsers() {
     updateMyCard();
   }
   renderChatsList();
+  renderStoriesBar();
   if (currentTarget) updateChatHeader();
 }
 
@@ -131,132 +256,123 @@ function setupRealtime() {
         if (el) el.replaceWith(buildMessageEl(p.new));
       }
       if (p.eventType === 'DELETE') {
-        const el = document.getElementById('msg-' + p.old.id);
-        if (el) el.remove();
-      }
-    })
-    .on('postgres_changes', { event: '*', schema: 'public', table: 'users' }, loadAllUsers)
-    .on('broadcast', { event: 'typing' }, ({ payload }) => {
-      if (currentTarget === payload.from && payload.target === me.login) {
-        const st = document.getElementById('chat-status');
-        if (payload.isTyping) {
-          const u = usersList.find(x => x.login === payload.from);
-          st.textContent = (u ? u.name : payload.from) + ' печатает...';
-        } else updateChatHeader();
-      }
-    })
-    .on('presence', { event: 'sync' }, () => {
-      onlineUsers = new Set(Object.keys(realtimeChannel.presenceState()));
-      usersList = usersList.map(u => ({
-        ...u,
-        online: onlineUsers.has(u.login) || u.login === me.login
-      }));
-      renderChatsList();
-      if (currentTarget) updateChatHeader();
-    })
-    .subscribe(async (status) => {
-      if (status === 'SUBSCRIBED') {
-        await realtimeChannel.track({ online_at: new Date().toISOString() });
-      }
-    });
+const el = document.getElementById('msg-' + p.old.id);
+if (el) el.remove();
 }
-
+})
+.on('postgres_changes', { event: '', schema: 'public', table: 'users' }, loadAllUsers)
+.on('postgres_changes', { event: '', schema: 'public', table: 'stories' }, loadStories)
+.on('broadcast', { event: 'typing' }, ({ payload }) => {
+if (currentTarget === payload.from && payload.target === me.login) {
+const st = document.getElementById('chat-status');
+if (payload.isTyping) {
+const u = usersList.find(x => x.login === payload.from);
+st.textContent = (u ? u.name : payload.from) + ' печатает...';
+} else updateChatHeader();
+}
+})
+.on('presence', { event: 'sync' }, () => {
+onlineUsers = new Set(Object.keys(realtimeChannel.presenceState()));
+usersList = usersList.map(u => ({
+...u,
+online: onlineUsers.has(u.login) || u.login === me.login
+}));
+renderChatsList();
+if (currentTarget) updateChatHeader();
+})
+.subscribe(async (status) => {
+if (status === 'SUBSCRIBED') {
+await realtimeChannel.track({ online_at: new Date().toISOString() });
+}
+});
+}
 function addContactToList(login) {
-  if (!login || login === me.login) return;
-  activeContacts.add(login);
-  localStorage.setItem('avibe_chats_' + me.login, JSON.stringify([...activeContacts]));
+if (!login || login === me.login) return;
+activeContacts.add(login);
+localStorage.setItem('avibe_chats_' + me.login, JSON.stringify([...activeContacts]));
 }
-
 function playSound(type) {
-  try {
-    const ctx = new (window.AudioContext || window.webkitAudioContext)();
-    const osc = ctx.createOscillator(), gain = ctx.createGain();
-    osc.connect(gain); gain.connect(ctx.destination);
-    osc.frequency.setValueAtTime(type === 'send' ? 580 : 520, ctx.currentTime);
-    if (type === 'send') osc.frequency.exponentialRampToValueAtTime(880, ctx.currentTime + 0.08);
-    else osc.frequency.setValueAtTime(740, ctx.currentTime + 0.09);
-    gain.gain.setValueAtTime(0.08, ctx.currentTime);
-    gain.gain.exponentialRampToValueAtTime(0.001, ctx.currentTime + 0.15);
-    osc.start(); osc.stop(ctx.currentTime + 0.15);
-  } catch (e) {}
+try {
+const ctx = new (window.AudioContext || window.webkitAudioContext)();
+const osc = ctx.createOscillator(), gain = ctx.createGain();
+osc.connect(gain); gain.connect(ctx.destination);
+osc.frequency.setValueAtTime(type === 'send' ? 580 : 520, ctx.currentTime);
+if (type === 'send') osc.frequency.exponentialRampToValueAtTime(880, ctx.currentTime + 0.08);
+else osc.frequency.setValueAtTime(740, ctx.currentTime + 0.09);
+gain.gain.setValueAtTime(0.08, ctx.currentTime);
+gain.gain.exponentialRampToValueAtTime(0.001, ctx.currentTime + 0.15);
+osc.start(); osc.stop(ctx.currentTime + 0.15);
+} catch (e) {}
 }
-
 function getDirectChatId(u1, u2) { return ['dm', ...[u1, u2].sort()].join(':'); }
-
 document.getElementById('auth-btn').onclick = handleAuth;
 document.getElementById('pass-input').onkeydown = (e) => { if (e.key === 'Enter') handleAuth(); };
-
 async function handleAuth() {
-  const errEl = document.getElementById('auth-error');
-  if (!sb) { errEl.textContent = 'Ошибка: файл supabase.js не загрузился'; return; }
-  const login = document.getElementById('login-input').value.trim().toLowerCase();
-  const password = document.getElementById('pass-input').value.trim();
-  errEl.textContent = 'Подключение...';
-
-  if (login.length < 3) { errEl.textContent = 'Логин от 3 символов'; return; }
-  if (password.length < 4) { errEl.textContent = 'Пароль от 4 символов'; return; }
-
-  let { data: existing, error } = await sb.from('users').select('*').eq('login', login).maybeSingle();
-  if (error && switchToProxy()) {
-    const retry = await sb.from('users').select('*').eq('login', login).maybeSingle();
-    existing = retry.data;
-    error = retry.error;
-  }
-  if (error) { errEl.textContent = 'Ошибка базы: ' + error.message; return; }
-
-  if (existing) {
-    if (existing.password !== password) { errEl.textContent = 'Неверный пароль'; return; }
-    me = existing;
-  } else {
-    const newUser = { login, password, name: login, bio: 'Привет! Я использую AVibe.', avatar: '' };
-    const { error: insErr } = await sb.from('users').insert([newUser]);
-    if (insErr) { errEl.textContent = 'Ошибка регистрации: ' + insErr.message; return; }
-    me = newUser;
-  }
-  errEl.textContent = '';
-  localStorage.setItem('avibe_user', JSON.stringify(me));
-  enterApp();
+const errEl = document.getElementById('auth-error');
+if (!sb) { errEl.textContent = 'Ошибка: файл supabase.js не загрузился'; return; }
+const login = document.getElementById('login-input').value.trim().toLowerCase();
+const password = document.getElementById('pass-input').value.trim();
+errEl.textContent = 'Подключение...';
+if (login.length < 3) { errEl.textContent = 'Логин от 3 символов'; return; }
+if (password.length < 4) { errEl.textContent = 'Пароль от 4 символов'; return; }
+let { data: existing, error } = await sb.from('users').select('').eq('login', login).maybeSingle();
+if (error && switchToProxy()) {
+const retry = await sb.from('users').select('').eq('login', login).maybeSingle();
+existing = retry.data;
+error = retry.error;
 }
-
+if (error) { errEl.textContent = 'Ошибка базы: ' + error.message; return; }
+if (existing) {
+if (existing.password !== password) { errEl.textContent = 'Неверный пароль'; return; }
+me = existing;
+} else {
+const newUser = { login, password, name: login, bio: 'Привет! Я использую AVibe.', avatar: '' };
+const { error: insErr } = await sb.from('users').insert([newUser]);
+if (insErr) { errEl.textContent = 'Ошибка регистрации: ' + insErr.message; return; }
+me = newUser;
+}
+errEl.textContent = '';
+localStorage.setItem('avibe_user', JSON.stringify(me));
+enterApp();
+}
 function updateMyCard() {
-  document.getElementById('my-name-display').textContent = me.name;
-  document.getElementById('my-bio-display').textContent = me.bio || 'Нет описания';
-  const img = document.getElementById('my-avatar-mini');
-  const fb = document.getElementById('my-avatar-fallback');
-  if (me.avatar) {
-    img.src = me.avatar;
-    img.classList.remove('hidden');
-    fb.classList.add('hidden');
-  } else {
-    fb.textContent = me.name.charAt(0).toUpperCase();
-    fb.classList.remove('hidden');
-    img.classList.add('hidden');
-  }
+document.getElementById('my-name-display').textContent = me.name;
+document.getElementById('my-bio-display').textContent = me.bio || 'Нет описания';
+const img = document.getElementById('my-avatar-mini');
+const fb = document.getElementById('my-avatar-fallback');
+if (me.avatar) {
+img.src = me.avatar;
+img.classList.remove('hidden');
+fb.classList.add('hidden');
+} else {
+fb.textContent = me.name.charAt(0).toUpperCase();
+fb.classList.remove('hidden');
+img.classList.add('hidden');
 }
-
+}
 document.getElementById('search-input').oninput = async () => {
-  await loadAllUsers();
-  renderChatsList();
+await loadAllUsers();
+renderChatsList();
 };
-
 function renderChatsList() {
-  const query = document.getElementById('search-input').value.trim().toLowerCase().replace(/^@/, '');
-  const container = document.getElementById('chats-list');
-  container.innerHTML = '';
-  const filtered = usersList.filter(u =>
-    u.login !== me.login &&
-    (query ? (u.name.toLowerCase().includes(query) || u.login.includes(query)) : activeContacts.has(u.login))
-  );
-  if (!filtered.length) {
-    const emptyText = query ? 'Пользователь не найден' : 'У вас пока нет чатов.<br>Введите @логин друга в поиск выше';
-    container.innerHTML = '<div style="text-align:center;color:#94a3b8;font-size:13px;padding:24px 12px;">' + emptyText + '</div>';
-    return;
-  }
-  filtered.forEach(u => {
-    const item = document.createElement('div');
-    item.className = 'chat-item' + (currentTarget === u.login ? ' active' : '');
-    const av = u.avatar
-      ? '<img src="' + u.avatar + '" class="avatar">'
+const query = document.getElementById('search-input').value.trim().toLowerCase().replace(/^@/, '');
+const container = document.getElementById('chats-list');
+container.innerHTML = '';
+const filtered = usersList.filter(u =>
+u.login !== me.login &&
+(query ? (u.name.toLowerCase().includes(query) || u.login.includes(query)) : activeContacts.has(u.login))
+);
+if (!filtered.length) {
+const emptyText = query ? 'Пользователь не найден' : 'У вас пока нет чатов.
+Введите @логин друга в поиск выше';
+container.innerHTML = '' + emptyText + '';
+return;
+}
+filtered.forEach(u => {
+const item = document.createElement('div');
+item.className = 'chat-item' + (currentTarget === u.login ? ' active' : '');
+const av = u.avatar
+? ''
 : '' + u.name.charAt(0).toUpperCase() + '';
 const count = unreadCounts[u.login] || 0;
 const badge = count > 0 ? '' + count + '' : '';
@@ -505,6 +621,11 @@ mediaHtml +
 '❤️' +
 '🔥' +
 editBtn + delBtn + '';
+row.querySelector('.msg-bubble').onclick = () => {
+const wasOpen = row.classList.contains('show-tools');
+document.querySelectorAll('.msg-row.show-tools').forEach(el => el.classList.remove('show-tools'));
+if (!wasOpen) row.classList.add('show-tools');
+};
 return row;
 }
 window.toggleReaction = async (id, emoji) => {
