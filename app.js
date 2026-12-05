@@ -2,7 +2,7 @@ const APP_VERSION = 'v1.1';
 const APP_UPDATES = [
   {
     version: 'v1.1',
-    date: '04.12.2026',
+    date: '05.12.2026',
     items: [
       'Добавлены Истории (статусы на 24 часа) с фото и цветным фоном',
       'Добавлена чёткая обводка пузырей сообщений',
@@ -272,7 +272,7 @@ async function loadAllUsers() {
     ...u,
     online: onlineUsers.has(u.login) || u.login === me.login
   }));
-  const updatedMe = usersList.find(u => u.login === me.login);
+const updatedMe = usersList.find(u => u.login === me.login);
 if (updatedMe) {
 me = { ...me, ...updatedMe };
 localStorage.setItem('avibe_user', JSON.stringify(me));
@@ -747,4 +747,31 @@ bubble.onclick = () => {
 const wasOpen = row.classList.contains('show-tools');
 document.querySelectorAll('.msg-row.show-tools').forEach(el => el.classList.remove('show-tools'));
 if (!wasOpen) row.classList.add('show-tools');
+};
+row.appendChild(bubble);
+row.appendChild(tools);
+return row;
+}
+window.toggleReaction = async (id, emoji) => {
+const { data } = await sb.from('messages').select('reactions').eq('id', id).single();
+if (!data) return;
+const reactions = data.reactions || {};
+const list = reactions[emoji] || [];
+if (list.includes(me.login)) {
+reactions[emoji] = list.filter(u => u !== me.login);
+if (!reactions[emoji].length) delete reactions[emoji];
+} else {
+reactions[emoji] = [...list, me.login];
+}
+await sb.from('messages').update({ reactions }).eq('id', id);
+};
+window.deleteMessage = async (id) => {
+if (confirm('Удалить сообщение?')) await sb.from('messages').delete().eq('id', id);
+};
+window.editMessage = async (id) => {
+const oldText = document.getElementById('msg-' + id).querySelector('.msg-text')?.textContent || '';
+const newText = prompt('Редактировать сообщение:', oldText);
+if (newText !== null && newText.trim()) {
+await sb.from('messages').update({ text: newText.trim(), edited: true }).eq('id', id);
+}
 };
