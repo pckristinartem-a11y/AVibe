@@ -5,7 +5,7 @@
   <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no">
   <title>AVibe — Мессенджер</title>
   <link rel="icon" href="icon.png">
-  <link rel="stylesheet" href="style.css?v=5">
+  <link rel="stylesheet" href="style.css?v=6">
   <link rel="manifest" href="manifest.json">
   <meta name="theme-color" content="#0f172a">
   <script>
@@ -39,7 +39,7 @@
           <span>AVibe</span>
         </div>
         <div style="display:flex; align-items:center; gap:6px;">
-          <button id="open-updates-btn" class="secondary-btn" style="padding:4px 9px; font-size:12px; border-radius:999px;" title="Что нового">v1.5</button>
+          <button id="open-updates-btn" class="secondary-btn" style="padding:4px 9px; font-size:12px; border-radius:999px;" title="Что нового">v1.6</button>
           <button id="open-create-group-btn" class="icon-circle-btn" title="Создать группу">👥</button>
           <button id="open-profile-btn" class="icon-circle-btn" title="Настройки профиля">⚙️</button>
         </div>
@@ -118,6 +118,12 @@
       <h3 id="view-user-name">Имя</h3>
       <p id="view-user-login" class="muted-text">ID: -----</p>
       <div class="bio-box" id="view-user-bio">О себе</div>
+
+      <div id="dm-actions-box" class="hidden" style="width:100%; margin-top:8px; display:flex; flex-direction:column; gap:8px;">
+        <button id="block-user-btn" class="secondary-btn" style="width:100%; color:#fbbf24;">🚫 Заблокировать</button>
+        <button id="remove-friend-btn" class="secondary-btn" style="width:100%; color:#ef4444;">🗑️ Удалить друга</button>
+      </div>
+
       <div id="group-add-member-box" class="hidden" style="width:100%; margin-top:8px; display:flex; flex-direction:column; gap:8px;">
         <div style="display:flex; gap:6px; width:100%;">
           <input type="text" id="add-member-uid-input" placeholder="5-значный ID друга" maxlength="5" style="flex:1; padding:8px 10px; font-size:13px;">
@@ -188,7 +194,7 @@
     </div>
   </div>
 
-  <script src="supabase.js?v=6"></script>
-  <script src="app.js?v=6"></script>
+  <script src="supabase.js?v=7"></script>
+  <script src="app.js?v=7"></script>
 </body>
 </html>
