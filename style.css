@@ -1,176 +1,156 @@
-<!DOCTYPE html>
-<html lang="ru">
-<head>
-  <meta charset="UTF-8">
-  <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no">
-  <title>AVibe — Мессенджер</title>
-  <link rel="stylesheet" href="style.css?v=5">
-  <link rel="manifest" href="manifest.json">
-  <meta name="theme-color" content="#0f172a">
-  <script>
-    if ('serviceWorker' in navigator) {
-      navigator.serviceWorker.getRegistrations().then(regs => {
-        for (let r of regs) r.unregister();
-      });
-    }
-  </script>
-</head>
-<body>
-  <div id="auth-screen" class="auth-screen">
-    <div class="auth-card">
-      <div class="brand-logo center-logo">
-        <svg width="36" height="36" viewBox="0 0 36 36" fill="none"><defs><linearGradient id="g1" x1="0" y1="0" x2="36" y2="36" gradientUnits="userSpaceOnUse"><stop offset="0%" stop-color="#38bdf8"/><stop offset="100%" stop-color="#818cf8"/></linearGradient></defs><rect x="2" y="2" width="32" height="32" rx="10" fill="url(#g1)"/><path d="M18 9L11 26H14.5L16 22H20L21.5 26H25L18 9ZM17 19L18 15.5L19 19H17Z" fill="#0f172a"/><circle cx="26.5" cy="11.5" r="2" fill="#0f172a"/></svg>
-        <span>AVibe</span>
-      </div>
-      <p class="auth-subtitle">Вход или мгновенная регистрация</p>
-      <input type="text" id="login-input" placeholder="Логин (от 3 символов)" autocomplete="username">
-      <input type="password" id="pass-input" placeholder="Пароль (от 4 символов)" autocomplete="current-password">
-      <button id="auth-btn" class="primary-btn">Продолжить</button>
-      <p id="auth-error" class="error-text"></p>
-    </div>
-  </div>
+:root {
+  --bg-main: #0b1120;
+  --bg-panel: #111827;
+  --bg-card: #1e293b;
+  --bg-hover: #283548;
+  --border: #1f2937;
+  --text-main: #f8fafc;
+  --text-muted: #94a3b8;
+  --accent-grad: linear-gradient(135deg, #38bdf8, #818cf8);
+  --online: #22c55e;
+  --danger: #ef4444;
+}
+* { box-sizing: border-box; margin: 0; padding: 0; font-family: system-ui, -apple-system, sans-serif; }
+body { background: var(--bg-main); color: var(--text-main); height: 100dvh; overflow: hidden; }
+.hidden { display: none !important; }
+.brand-logo { display: flex; align-items: center; gap: 10px; font-size: 21px; font-weight: 800; background: var(--accent-grad); -webkit-background-clip: text; -webkit-text-fill-color: transparent; }
+.center-logo { justify-content: center; font-size: 26px; }
+.auth-screen { height: 100dvh; display: flex; align-items: center; justify-content: center; padding: 16px; }
+.auth-card { background: var(--bg-panel); border: 1px solid var(--border); padding: 32px 24px; border-radius: 20px; width: 100%; max-width: 380px; display: flex; flex-direction: column; gap: 14px; }
+.auth-subtitle { text-align: center; color: var(--text-muted); font-size: 14px; margin-bottom: 6px; }
+input, textarea { background: var(--bg-main); border: 1px solid var(--border); color: var(--text-main); padding: 12px 14px; border-radius: 12px; font-size: 15px; outline: none; }
+input:focus, textarea:focus { border-color: #38bdf8; }
+.primary-btn { background: var(--accent-grad); color: #0b1120; font-weight: 700; border: none; padding: 12px; border-radius: 12px; font-size: 15px; cursor: pointer; }
+.secondary-btn { background: var(--bg-card); color: var(--text-main); border: 1px solid var(--border); padding: 10px 14px; border-radius: 12px; cursor: pointer; font-weight: 600; }
+.small-btn { font-size: 13px; padding: 8px 12px; display: inline-block; }
+.error-text { color: var(--danger); font-size: 13px; text-align: center; }
+.app-layout { display: flex; height: 100dvh; width: 100vw; }
+.sidebar { width: 340px; background: var(--bg-panel); border-right: 1px solid var(--border); display: flex; flex-direction: column; flex-shrink: 0; }
+.sidebar-top { padding: 16px; display: flex; justify-content: space-between; align-items: center; border-bottom: 1px solid var(--border); }
+.icon-circle-btn { background: var(--bg-card); border: none; width: 36px; height: 36px; border-radius: 50%; cursor: pointer; font-size: 16px; color: #fff; }
+.my-mini-profile { display: flex; align-items: center; gap: 12px; padding: 12px 16px; background: rgba(56, 189, 248, 0.06); border-bottom: 1px solid var(--border); }
+.mini-info { overflow: hidden; }
+.mini-name { font-weight: 600; font-size: 15px; }
+.mini-bio { font-size: 12px; color: var(--text-muted); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
 
-  <div id="app-screen" class="app-layout hidden">
-    <aside class="sidebar" id="sidebar">
-      <div class="sidebar-top">
-        <div class="brand-logo">
-          <svg width="28" height="28" viewBox="0 0 36 36" fill="none"><defs><linearGradient id="g2" x1="0" y1="0" x2="36" y2="36" gradientUnits="userSpaceOnUse"><stop offset="0%" stop-color="#38bdf8"/><stop offset="100%" stop-color="#818cf8"/></linearGradient></defs><rect x="2" y="2" width="32" height="32" rx="10" fill="url(#g2)"/><path d="M18 9L11 26H14.5L16 22H20L21.5 26H25L18 9ZM17 19L18 15.5L19 19H17Z" fill="#0f172a"/><circle cx="26.5" cy="11.5" r="2" fill="#0f172a"/></svg>
-          <span>AVibe</span>
-        </div>
-        <div style="display:flex; align-items:center; gap:6px;">
-          <button id="open-updates-btn" class="secondary-btn" style="padding:4px 9px; font-size:12px; border-radius:999px;" title="Что нового">v1.3</button>
-          <button id="open-create-group-btn" class="icon-circle-btn" title="Создать группу">👥</button>
-          <button id="open-profile-btn" class="icon-circle-btn" title="Настройки профиля">⚙️</button>
-        </div>
-      </div>
+.stories-bar { display: flex; gap: 12px; padding: 10px 14px; overflow-x: auto; border-bottom: 1px solid var(--border); scrollbar-width: none; }
+.stories-bar::-webkit-scrollbar { display: none; }
+.story-item { display: flex; flex-direction: column; align-items: center; gap: 4px; cursor: pointer; flex-shrink: 0; width: 58px; }
+.story-ring { width: 52px; height: 52px; border-radius: 50%; padding: 2px; background: var(--accent-grad); display: flex; align-items: center; justify-content: center; }
+.story-ring.add-ring { background: var(--bg-card); border: 1.5px dashed #38bdf8; }
+.story-ring-inner { width: 100%; height: 100%; border-radius: 50%; background: var(--bg-panel); display: flex; align-items: center; justify-content: center; font-weight: 800; font-size: 18px; color: #f8fafc; overflow: hidden; }
+.story-ring-inner img { width: 100%; height: 100%; object-fit: cover; }
+.story-name { font-size: 11px; color: var(--text-muted); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; max-width: 58px; text-align: center; }
+.color-dot { width: 28px; height: 28px; border-radius: 50%; border: 2px solid #fff; cursor: pointer; }
+.story-viewer-card { width: 100%; max-width: 380px; height: 540px; border-radius: 22px; padding: 18px; display: flex; flex-direction: column; justify-content: space-between; border: 1px solid rgba(255,255,255,0.2); box-shadow: 0 20px 50px rgba(0,0,0,0.6); }
+.story-viewer-top { display: flex; justify-content: space-between; align-items: center; }
+.story-viewer-body { flex: 1; display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 14px; text-align: center; overflow: hidden; }
+.story-viewer-body img { max-width: 100%; max-height: 320px; border-radius: 14px; object-fit: contain; }
+#story-viewer-text { font-size: 18px; font-weight: 600; line-height: 1.4; word-break: break-word; }
 
-      <div class="my-mini-profile">
-        <img id="my-avatar-mini" src="" alt="" class="avatar hidden">
-        <div id="my-avatar-fallback" class="avatar-fallback">A</div>
-        <div class="mini-info">
-          <div id="my-name-display" class="mini-name">Загрузка...</div>
-          <div id="my-bio-display" class="mini-bio">...</div>
-        </div>
-      </div>
+.search-box { padding: 10px 12px; }
+.search-box input { width: 100%; padding: 9px 12px; font-size: 13px; }
+.chats-list { flex: 1; overflow-y: auto; padding: 6px 10px; }
+.chat-item { display: flex; align-items: center; gap: 12px; padding: 10px 12px; border-radius: 14px; cursor: pointer; margin-bottom: 4px; touch-action: manipulation; }
+.chat-item:hover { background: var(--bg-hover); }
+.chat-item.active { background: var(--bg-card); border: 1px solid rgba(99, 102, 241, 0.4); }
+.avatar-wrap { position: relative; flex-shrink: 0; }
+.avatar { width: 44px; height: 44px; border-radius: 50%; object-fit: cover; }
+.avatar-fallback { width: 44px; height: 44px; border-radius: 50%; background: var(--accent-grad); color: #0b1120; font-weight: 800; display: flex; align-items: center; justify-content: center; font-size: 18px; flex-shrink: 0; }
+.status-dot { position: absolute; bottom: 1px; right: 1px; width: 11px; height: 11px; border-radius: 50%; background: #64748b; border: 2px solid var(--bg-panel); }
+.status-dot.online { background: var(--online); }
+.chat-item-info { flex: 1; overflow: hidden; }
+.chat-item-name { font-weight: 600; font-size: 15px; }
+.chat-item-sub { font-size: 13px; color: var(--text-muted); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.unread-badge { background: #38bdf8; color: #0b1120; font-size: 11px; font-weight: 800; padding: 2px 7px; border-radius: 999px; }
 
-      <div class="stories-bar" id="stories-bar"></div>
+.chat-panel { flex: 1; display: flex; flex-direction: column; background: var(--bg-main); min-width: 0; }
+.empty-chat-placeholder { flex: 1; display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 12px; color: var(--text-muted); text-align: center; padding: 20px; }
+.chat-header { height: 64px; padding: 0 18px; background: var(--bg-panel); border-bottom: 1px solid var(--border); display: flex; align-items: center; gap: 12px; }
+.chat-header-info { display: flex; align-items: center; gap: 12px; cursor: pointer; }
+.chat-header h3 { font-size: 16px; }
+.chat-status { font-size: 12px; color: #38bdf8; }
 
-      <div class="search-box">
-        <input type="text" id="search-input" placeholder="🔍 Поиск строго по 5-значному ID (например 48291)...">
-      </div>
-      <div class="chats-list" id="chats-list"></div>
-    </aside>
+.messages-container { flex: 1; overflow-y: auto; padding: 18px; display: flex; flex-direction: column; gap: 12px; }
+.msg-row { display: flex; flex-direction: column; max-width: 75%; position: relative; }
+.msg-row.mine { align-self: flex-end; align-items: flex-end; }
+.msg-row.other { align-self: flex-start; align-items: flex-start; }
 
-    <main class="chat-panel mobile-hidden" id="chat-panel">
-      <div id="empty-chat-screen" class="empty-chat-placeholder">
-        <div style="font-size: 46px;">💬</div>
-        <div>Выберите собеседника или группу, чтобы начать общение</div>
-      </div>
-      <header class="chat-header hidden" id="chat-header">
-        <button id="back-btn" class="mobile-back-btn">←</button>
-        <div class="chat-header-info" id="chat-header-clickable" title="Нажмите, чтобы посмотреть информацию">
-          <img id="chat-avatar" src="" alt="" class="avatar hidden">
-          <div id="chat-avatar-fallback" class="avatar-fallback">U</div>
-          <div>
-            <h3 id="chat-title">Имя</h3>
-            <div id="chat-status" class="chat-status">в сети</div>
-          </div>
-        </div>
-      </header>
-      <div class="messages-container hidden" id="messages-container"></div>
-      <div id="recording-banner" class="recording-banner hidden">
-        <span class="pulse-dot"></span> Идет запись голосового... Нажмите 🎤 чтобы отправить
-      </div>
-      <div class="chat-input-bar hidden" id="chat-input-bar">
-        <label class="tool-btn" title="Прикрепить фото или видео">📎<input type="file" id="media-input" accept="image/*,video/*" hidden></label>
-        <input type="text" id="msg-input" placeholder="Сообщение..." autocomplete="off">
-        <button id="record-btn" class="tool-btn" title="Записать голосовое">🎤</button>
-        <button id="send-btn" class="send-btn" title="Отправить">➤</button>
-      </div>
-    </main>
-  </div>
+.msg-bubble {
+  padding: 10px 14px 7px 14px;
+  border-radius: 18px;
+  background: #162032;
+  border: 1.5px solid #334155;
+  box-shadow: 0 2px 8px rgba(0, 0, 0, 0.25);
+  position: relative;
+  word-wrap: break-word;
+  cursor: pointer;
+  min-width: 74px;
+}
+.msg-row.mine .msg-bubble {
+  background: linear-gradient(135deg, #1d4ed8, #4338ca);
+  border: 1.5px solid rgba(96, 165, 250, 0.65);
+  border-bottom-right-radius: 4px;
+}
+.msg-row.other .msg-bubble {
+  border-bottom-left-radius: 4px;
+}
 
-  <div id="profile-modal" class="modal-backdrop hidden">
-    <div class="modal-card">
-      <h3>Мой профиль</h3>
-      <div class="avatar-upload-box">
-        <img id="edit-avatar-preview" src="" class="avatar-large hidden">
-        <label class="secondary-btn small-btn">📷 Выбрать фото профиля<input type="file" id="avatar-file-input" accept="image/*" hidden></label>
-      </div>
-      <div id="my-uid-badge" style="text-align:center; background:rgba(56,189,248,0.12); color:#38bdf8; padding:8px; border-radius:10px; font-weight:700; font-size:14px;">Ваш ID: -----</div>
-      <label class="field-label">Отображаемое имя</label>
-      <input type="text" id="edit-name" placeholder="Ваше имя">
-      <label class="field-label">О себе</label>
-      <textarea id="edit-bio" rows="3" placeholder="Расскажите о себе..."></textarea>
-      <div class="modal-buttons">
-        <button id="save-profile-btn" class="primary-btn">Сохранить</button>
-        <button id="close-profile-btn" class="secondary-btn">Отмена</button>
-      </div>
-      <button id="logout-btn" class="secondary-btn" style="color: #ef4444; margin-top: 4px;">🚪 Выйти из аккаунта</button>
-    </div>
-  </div>
+.msg-author { font-size: 11px; font-weight: 700; color: #38bdf8; margin-bottom: 3px; }
+.msg-text { font-size: 15px; line-height: 1.4; color: #f8fafc; display: block; }
+.msg-meta {
+  display: block;
+  font-size: 10px;
+  line-height: 1;
+  color: rgba(248, 250, 252, 0.6);
+  margin-top: 5px;
+  text-align: right;
+  user-select: none;
+}
+.msg-media { max-width: 100%; max-height: 300px; border-radius: 10px; margin-top: 6px; display: block; }
+.msg-audio { width: 230px; height: 36px; margin-top: 6px; }
+.reactions-list { display: flex; flex-wrap: wrap; gap: 4px; margin-top: 6px; }
+.reaction-chip { background: rgba(255, 255, 255, 0.16); border: 1px solid rgba(255,255,255,0.2); padding: 2px 8px; border-radius: 12px; font-size: 12px; cursor: pointer; }
 
-  <div id="user-info-modal" class="modal-backdrop hidden">
-    <div class="modal-card center-text">
-      <img id="view-user-avatar" src="" class="avatar-large hidden">
-      <div id="view-user-fallback" class="avatar-large-fallback">U</div>
-      <h3 id="view-user-name">Имя</h3>
-      <p id="view-user-login" class="muted-text">ID: -----</p>
-      <div class="bio-box" id="view-user-bio">О себе</div>
-      <div id="group-add-member-box" class="hidden" style="width:100%; margin-top:8px; display:flex; gap:6px;">
-        <input type="text" id="add-member-uid-input" placeholder="5-значный ID друга" maxlength="5" style="flex:1; padding:8px 10px; font-size:13px;">
-        <button id="add-member-btn" class="primary-btn" style="padding:8px 12px; font-size:13px;">+ Добавить</button>
-      </div>
-      <button id="close-user-info-btn" class="secondary-btn" style="width:100%; margin-top:10px;">Закрыть</button>
-    </div>
-  </div>
+.msg-tools {
+  display: none;
+  gap: 6px;
+  margin-top: 5px;
+  padding: 4px 8px;
+  background: var(--bg-panel);
+  border: 1px solid var(--border);
+  border-radius: 999px;
+  font-size: 14px;
+  box-shadow: 0 4px 12px rgba(0, 0, 0, 0.35);
+}
+.msg-row:hover .msg-tools,
+.msg-row.show-tools .msg-tools {
+  display: flex;
+}
+.msg-tools button { background: none; border: none; color: inherit; cursor: pointer; padding: 2px 4px; transition: transform 0.1s; }
+.msg-tools button:hover { transform: scale(1.2); }
 
-  <div id="create-group-modal" class="modal-backdrop hidden">
-    <div class="modal-card">
-      <h3>👥 Создать группу</h3>
-      <label class="field-label">Название группы</label>
-      <input type="text" id="group-name-input" placeholder="Например: Одноклассники">
-      <label class="field-label">5-значные ID участников (через запятую)</label>
-      <input type="text" id="group-members-input" placeholder="Например: 48291, 90314">
-      <div class="modal-buttons">
-        <button id="confirm-create-group-btn" class="primary-btn">Создать</button>
-        <button id="close-create-group-btn" class="secondary-btn">Отмена</button>
-      </div>
-    </div>
-  </div>
-
-  <div id="updates-modal" class="modal-backdrop hidden">
-    <div class="modal-card">
-      <h3>🚀 Обновления AVibe</h3>
-      <div id="updates-list" style="max-height: 300px; overflow-y: auto; text-align: left; margin: 12px 0; font-size: 14px; line-height: 1.5;"></div>
-      <button id="close-updates-btn" class="primary-btn" style="width:100%;">Понятно</button>
-    </div>
-  </div>
-
-  <div id="add-story-modal" class="modal-backdrop hidden">
-    <div class="modal-card">
-      <h3>✨ Новая история (на 24 часа)</h3>
-      <label class="secondary-btn small-btn" style="text-align:center;">🖼️ Прикрепить фото (необязательно)<input type="file" id="story-file-input" accept="image/*" hidden></label>
-      <img id="story-preview-img" src="" class="msg-media hidden" style="max-height:180px; margin: 4px auto;">
-      <textarea id="story-text-input" rows="3" placeholder="Напишите статус или подпись к фото..."></textarea>
-      <div style="display:flex; gap:8px; justify-content:center; margin:4px 0;">
-        <button type="button" class="color-dot" data-bg="linear-gradient(135deg, #2563eb, #7c3aed)" style="background:linear-gradient(135deg, #2563eb, #7c3aed);"></button>
-        <button type="button" class="color-dot" data-bg="linear-gradient(135deg, #059669, #0284c7)" style="background:linear-gradient(135deg, #059669, #0284c7);"></button>
-        <button type="button" class="color-dot" data-bg="linear-gradient(135deg, #db2777, #ea580c)" style="background:linear-gradient(135deg, #db2777, #ea580c);"></button>
-        <button type="button" class="color-dot" data-bg="linear-gradient(135deg, #1e293b, #0f172a)" style="background:linear-gradient(135deg, #1e293b, #0f172a);"></button>
-      </div>
-      <div class="modal-buttons">
-        <button id="publish-story-btn" class="primary-btn">Опубликовать</button>
-        <button id="close-add-story-btn" class="secondary-btn">Отмена</button>
-      </div>
-    </div>
-  </div>
-
-  <div id="view-story-modal" class="modal-backdrop hidden">
-    <div class="story-viewer-card" id="story-viewer-bg">
-      <div class="story-viewer-top">
-        <span id="story-viewer-author" style="font-weight:700;">@user</span>
-        <div style="display:flex; gap:8px; align-items:center;">
-12:00
-🗑️
-✕
+.recording-banner { background: rgba(239, 68, 68, 0.15); color: #fca5a5; padding: 8px 16px; font-size: 13px; display: flex; align-items: center; gap: 8px; }
+.pulse-dot { width: 10px; height: 10px; background: var(--danger); border-radius: 50%; }
+.chat-input-bar { padding: 12px 16px; background: var(--bg-panel); border-top: 1px solid var(--border); display: flex; align-items: center; gap: 8px; }
+.chat-input-bar input[type="text"] { flex: 1; }
+.tool-btn { background: var(--bg-card); border: none; color: var(--text-main); width: 42px; height: 42px; border-radius: 12px; display: flex; align-items: center; justify-content: center; cursor: pointer; font-size: 18px; }
+.tool-btn.recording { background: var(--danger); }
+.send-btn { background: var(--accent-grad); color: #0b1120; border: none; width: 44px; height: 42px; border-radius: 12px; font-weight: bold; font-size: 18px; cursor: pointer; }
+.modal-backdrop { position: fixed; inset: 0; background: rgba(0,0,0,0.75); display: flex; align-items: center; justify-content: center; padding: 16px; z-index: 100; }
+.modal-card { background: var(--bg-panel); border: 1px solid var(--border); padding: 24px; border-radius: 18px; width: 100%; max-width: 380px; display: flex; flex-direction: column; gap: 10px; }
+.center-text { text-align: center; align-items: center; }
+.avatar-upload-box { display: flex; flex-direction: column; align-items: center; gap: 10px; margin: 8px 0; }
+.avatar-large { width: 84px; height: 84px; border-radius: 50%; object-fit: cover; }
+.avatar-large-fallback { width: 84px; height: 84px; border-radius: 50%; background: var(--accent-grad); color: #0b1120; font-size: 32px; font-weight: 800; display: flex; align-items: center; justify-content: center; }
+.field-label { font-size: 12px; color: var(--text-muted); }
+.modal-buttons { display: flex; gap: 10px; margin-top: 8px; }
+.modal-buttons button { flex: 1; }
+.bio-box { background: var(--bg-main); padding: 12px; border-radius: 12px; width: 100%; font-size: 14px; color: var(--text-muted); }
+.muted-text { color: var(--text-muted); font-size: 14px; }
+.mobile-back-btn { display: none; }
+@media (max-width: 768px) {
+.sidebar, .chat-panel { width: 100%; }
+.mobile-hidden { display: none !important; }
+.mobile-back-btn { display: inline-flex; align-items: center; justify-content: center; background: var(--bg-card); border: none; color: var(--text-main); width: 34px; height: 34px; border-radius: 10px; font-size: 18px; cursor: pointer; }
+}
