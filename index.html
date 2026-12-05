@@ -4,7 +4,7 @@
   <meta charset="UTF-8">
   <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no">
   <title>AVibe — Мессенджер</title>
-  <link rel="stylesheet" href="style.css?v=4">
+  <link rel="stylesheet" href="style.css?v=5">
   <link rel="manifest" href="manifest.json">
   <meta name="theme-color" content="#0f172a">
   <script>
@@ -37,8 +37,9 @@
           <svg width="28" height="28" viewBox="0 0 36 36" fill="none"><defs><linearGradient id="g2" x1="0" y1="0" x2="36" y2="36" gradientUnits="userSpaceOnUse"><stop offset="0%" stop-color="#38bdf8"/><stop offset="100%" stop-color="#818cf8"/></linearGradient></defs><rect x="2" y="2" width="32" height="32" rx="10" fill="url(#g2)"/><path d="M18 9L11 26H14.5L16 22H20L21.5 26H25L18 9ZM17 19L18 15.5L19 19H17Z" fill="#0f172a"/><circle cx="26.5" cy="11.5" r="2" fill="#0f172a"/></svg>
           <span>AVibe</span>
         </div>
-        <div style="display:flex; align-items:center; gap:8px;">
-          <button id="open-updates-btn" class="secondary-btn" style="padding:4px 10px; font-size:12px; border-radius:999px;" title="Что нового">v1.1</button>
+        <div style="display:flex; align-items:center; gap:6px;">
+          <button id="open-updates-btn" class="secondary-btn" style="padding:4px 9px; font-size:12px; border-radius:999px;" title="Что нового">v1.3</button>
+          <button id="open-create-group-btn" class="icon-circle-btn" title="Создать группу">👥</button>
           <button id="open-profile-btn" class="icon-circle-btn" title="Настройки профиля">⚙️</button>
         </div>
       </div>
@@ -55,7 +56,7 @@
       <div class="stories-bar" id="stories-bar"></div>
 
       <div class="search-box">
-        <input type="text" id="search-input" placeholder="🔍 Поиск по имени или @логину...">
+        <input type="text" id="search-input" placeholder="🔍 Поиск строго по 5-значному ID (например 48291)...">
       </div>
       <div class="chats-list" id="chats-list"></div>
     </aside>
@@ -63,11 +64,11 @@
     <main class="chat-panel mobile-hidden" id="chat-panel">
       <div id="empty-chat-screen" class="empty-chat-placeholder">
         <div style="font-size: 46px;">💬</div>
-        <div>Выберите собеседника, чтобы начать общение</div>
+        <div>Выберите собеседника или группу, чтобы начать общение</div>
       </div>
       <header class="chat-header hidden" id="chat-header">
         <button id="back-btn" class="mobile-back-btn">←</button>
-        <div class="chat-header-info" id="chat-header-clickable" title="Нажмите, чтобы посмотреть профиль">
+        <div class="chat-header-info" id="chat-header-clickable" title="Нажмите, чтобы посмотреть информацию">
           <img id="chat-avatar" src="" alt="" class="avatar hidden">
           <div id="chat-avatar-fallback" class="avatar-fallback">U</div>
           <div>
@@ -96,6 +97,7 @@
         <img id="edit-avatar-preview" src="" class="avatar-large hidden">
         <label class="secondary-btn small-btn">📷 Выбрать фото профиля<input type="file" id="avatar-file-input" accept="image/*" hidden></label>
       </div>
+      <div id="my-uid-badge" style="text-align:center; background:rgba(56,189,248,0.12); color:#38bdf8; padding:8px; border-radius:10px; font-weight:700; font-size:14px;">Ваш ID: -----</div>
       <label class="field-label">Отображаемое имя</label>
       <input type="text" id="edit-name" placeholder="Ваше имя">
       <label class="field-label">О себе</label>
@@ -113,9 +115,27 @@
       <img id="view-user-avatar" src="" class="avatar-large hidden">
       <div id="view-user-fallback" class="avatar-large-fallback">U</div>
       <h3 id="view-user-name">Имя</h3>
-      <p id="view-user-login" class="muted-text">@login</p>
+      <p id="view-user-login" class="muted-text">ID: -----</p>
       <div class="bio-box" id="view-user-bio">О себе</div>
-      <button id="close-user-info-btn" class="secondary-btn" style="width:100%; margin-top:12px;">Закрыть</button>
+      <div id="group-add-member-box" class="hidden" style="width:100%; margin-top:8px; display:flex; gap:6px;">
+        <input type="text" id="add-member-uid-input" placeholder="5-значный ID друга" maxlength="5" style="flex:1; padding:8px 10px; font-size:13px;">
+        <button id="add-member-btn" class="primary-btn" style="padding:8px 12px; font-size:13px;">+ Добавить</button>
+      </div>
+      <button id="close-user-info-btn" class="secondary-btn" style="width:100%; margin-top:10px;">Закрыть</button>
+    </div>
+  </div>
+
+  <div id="create-group-modal" class="modal-backdrop hidden">
+    <div class="modal-card">
+      <h3>👥 Создать группу</h3>
+      <label class="field-label">Название группы</label>
+      <input type="text" id="group-name-input" placeholder="Например: Одноклассники">
+      <label class="field-label">5-значные ID участников (через запятую)</label>
+      <input type="text" id="group-members-input" placeholder="Например: 48291, 90314">
+      <div class="modal-buttons">
+        <button id="confirm-create-group-btn" class="primary-btn">Создать</button>
+        <button id="close-create-group-btn" class="secondary-btn">Отмена</button>
+      </div>
     </div>
   </div>
 
@@ -151,19 +171,6 @@
       <div class="story-viewer-top">
         <span id="story-viewer-author" style="font-weight:700;">@user</span>
         <div style="display:flex; gap:8px; align-items:center;">
-          <span id="story-viewer-time" style="font-size:12px; opacity:0.8;">12:00</span>
-          <button id="delete-story-btn" class="hidden" style="background:rgba(0,0,0,0.4); border:none; color:#fca5a5; padding:4px 8px; border-radius:8px; cursor:pointer;">🗑️</button>
-          <button id="close-view-story-btn" style="background:rgba(0,0,0,0.4); border:none; color:#fff; width:30px; height:30px; border-radius:50%; cursor:pointer;">✕</button>
-        </div>
-      </div>
-      <div class="story-viewer-body">
-        <img id="story-viewer-img" src="" class="hidden">
-        <div id="story-viewer-text"></div>
-      </div>
-    </div>
-  </div>
-
-  <script src="supabase.js?v=4"></script>
-  <script src="app.js?v=4"></script>
-</body>
-</html>
+12:00
+🗑️
+✕
