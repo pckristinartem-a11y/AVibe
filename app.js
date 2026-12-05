@@ -60,13 +60,26 @@ function initUpdatesModal() {
   if (!btn || !modal || !listEl) return;
 
   btn.textContent = APP_VERSION;
-  listEl.innerHTML = APP_UPDATES.map(u =>
-    '<div style="margin-bottom: 14px; padding-bottom: 10px; border-bottom: 1px solid rgba(148,163,184,0.2);">' +
-    '<div style="font-weight: 700; color: #38bdf8; margin-bottom: 4px;">' + escapeHtml(u.version) + ' <span style="font-weight:400; color:#94a3b8; font-size:12px;">(' + escapeHtml(u.date) + ')</span></div>' +
-    '<ul style="margin: 0; padding-left: 18px; color: #e2e8f0;">' +
-    u.items.map(i => '<li>' + escapeHtml(i) + '</li>').join('') +
-    '</ul></div>'
-  ).join('');
+  listEl.innerHTML = '';
+  APP_UPDATES.forEach(u => {
+    const wrap = document.createElement('div');
+    wrap.style.cssText = 'margin-bottom: 14px; padding-bottom: 10px; border-bottom: 1px solid rgba(148,163,184,0.2);';
+
+    const title = document.createElement('div');
+    title.style.cssText = 'font-weight: 700; color: #38bdf8; margin-bottom: 4px;';
+    title.textContent = u.version + ' (' + u.date + ')';
+    wrap.appendChild(title);
+
+    const ul = document.createElement('ul');
+    ul.style.cssText = 'margin: 0; padding-left: 18px; color: #e2e8f0;';
+    u.items.forEach(text => {
+      const li = document.createElement('li');
+      li.textContent = text;
+      ul.appendChild(li);
+    });
+    wrap.appendChild(ul);
+    listEl.appendChild(wrap);
+  });
 
   btn.onclick = () => modal.classList.remove('hidden');
   closeBtn.onclick = () => modal.classList.add('hidden');
@@ -135,7 +148,17 @@ function renderStoriesBar() {
 
   const addItem = document.createElement('div');
   addItem.className = 'story-item';
-  addItem.innerHTML = '<div class="story-ring add-ring"><div class="story-ring-inner">+</div></div><div class="story-name">Статус</div>';
+  const addRing = document.createElement('div');
+  addRing.className = 'story-ring add-ring';
+  const addInner = document.createElement('div');
+  addInner.className = 'story-ring-inner';
+  addInner.textContent = '+';
+  addRing.appendChild(addInner);
+  const addLabel = document.createElement('div');
+  addLabel.className = 'story-name';
+  addLabel.textContent = 'Статус';
+  addItem.appendChild(addRing);
+  addItem.appendChild(addLabel);
   addItem.onclick = () => document.getElementById('add-story-modal').classList.remove('hidden');
   bar.appendChild(addItem);
 
@@ -146,9 +169,26 @@ function renderStoriesBar() {
     const u = usersList.find(x => x.login === s.author) || { name: s.author, avatar: '' };
     const item = document.createElement('div');
     item.className = 'story-item';
-    const inner = u.avatar ? '<img src="' + u.avatar + '">' : escapeHtml(u.name.charAt(0).toUpperCase());
-    item.innerHTML = '<div class="story-ring"><div class="story-ring-inner">' + inner + '</div></div>' +
-      '<div class="story-name">' + escapeHtml(u.name) + '</div>';
+
+    const ring = document.createElement('div');
+    ring.className = 'story-ring';
+    const inner = document.createElement('div');
+    inner.className = 'story-ring-inner';
+    if (u.avatar) {
+      const img = document.createElement('img');
+      img.src = u.avatar;
+      inner.appendChild(img);
+    } else {
+      inner.textContent = u.name.charAt(0).toUpperCase();
+    }
+    ring.appendChild(inner);
+
+    const label = document.createElement('div');
+    label.className = 'story-name';
+    label.textContent = u.name;
+
+    item.appendChild(ring);
+    item.appendChild(label);
     item.onclick = () => openStoryViewer(s);
     bar.appendChild(item);
   });
@@ -233,35 +273,34 @@ async function loadAllUsers() {
     online: onlineUsers.has(u.login) || u.login === me.login
   }));
   const updatedMe = usersList.find(u => u.login === me.login);
-  if (updatedMe) {
-    me = { ...me, ...updatedMe };
-    localStorage.setItem('avibe_user', JSON.stringify(me));
-    updateMyCard();
-  }
-  renderChatsList();
-  renderStoriesBar();
-  if (currentTarget) updateChatHeader();
+if (updatedMe) {
+me = { ...me, ...updatedMe };
+localStorage.setItem('avibe_user', JSON.stringify(me));
+updateMyCard();
 }
-
+renderChatsList();
+renderStoriesBar();
+if (currentTarget) updateChatHeader();
+}
 function setupRealtime() {
-  if (realtimeChannel) sb.removeChannel(realtimeChannel);
-  realtimeChannel = sb.channel('avibe-global', {
-    config: { presence: { key: me.login } }
-  });
-  realtimeChannel
-    .on('postgres_changes', { event: '*', schema: 'public', table: 'messages' }, (p) => {
-      if (p.eventType === 'INSERT') handleIncomingMessage(p.new);
-      if (p.eventType === 'UPDATE') {
-        const el = document.getElementById('msg-' + p.new.id);
-        if (el) el.replaceWith(buildMessageEl(p.new));
-      }
-      if (p.eventType === 'DELETE') {
+if (realtimeChannel) sb.removeChannel(realtimeChannel);
+realtimeChannel = sb.channel('avibe-global', {
+config: { presence: { key: me.login } }
+});
+realtimeChannel
+.on('postgres_changes', { event: '', schema: 'public', table: 'messages' }, (p) => {
+if (p.eventType === 'INSERT') handleIncomingMessage(p.new);
+if (p.eventType === 'UPDATE') {
+const el = document.getElementById('msg-' + p.new.id);
+if (el) el.replaceWith(buildMessageEl(p.new));
+}
+if (p.eventType === 'DELETE') {
 const el = document.getElementById('msg-' + p.old.id);
 if (el) el.remove();
 }
 })
 .on('postgres_changes', { event: '', schema: 'public', table: 'users' }, loadAllUsers)
-.on('postgres_changes', { event: '', schema: 'public', table: 'stories' }, loadStories)
+.on('postgres_changes', { event: '*', schema: 'public', table: 'stories' }, loadStories)
 .on('broadcast', { event: 'typing' }, ({ payload }) => {
 if (currentTarget === payload.from && payload.target === me.login) {
 const st = document.getElementById('chat-status');
@@ -363,23 +402,50 @@ u.login !== me.login &&
 (query ? (u.name.toLowerCase().includes(query) || u.login.includes(query)) : activeContacts.has(u.login))
 );
 if (!filtered.length) {
-const emptyText = query ? 'Пользователь не найден' : 'У вас пока нет чатов.
-Введите @логин друга в поиск выше';
-container.innerHTML = '' + emptyText + '';
+const emptyEl = document.createElement('div');
+emptyEl.style.cssText = 'text-align:center;color:#94a3b8;font-size:13px;padding:24px 12px;';
+emptyEl.textContent = query ? 'Пользователь не найден' : 'У вас пока нет чатов. Введите @логин друга в поиск выше';
+container.appendChild(emptyEl);
 return;
 }
 filtered.forEach(u => {
 const item = document.createElement('div');
 item.className = 'chat-item' + (currentTarget === u.login ? ' active' : '');
-const av = u.avatar
-? ''
-: '' + u.name.charAt(0).toUpperCase() + '';
+const avWrap = document.createElement('div');
+avWrap.className = 'avatar-wrap';
+if (u.avatar) {
+const img = document.createElement('img');
+img.src = u.avatar;
+img.className = 'avatar';
+avWrap.appendChild(img);
+} else {
+const fb = document.createElement('div');
+fb.className = 'avatar-fallback';
+fb.textContent = u.name.charAt(0).toUpperCase();
+avWrap.appendChild(fb);
+}
+const dot = document.createElement('span');
+dot.className = 'status-dot' + (u.online ? ' online' : '');
+avWrap.appendChild(dot);
+const info = document.createElement('div');
+info.className = 'chat-item-info';
+const nameEl = document.createElement('div');
+nameEl.className = 'chat-item-name';
+nameEl.textContent = u.name;
+const subEl = document.createElement('div');
+subEl.className = 'chat-item-sub';
+subEl.textContent = u.bio || '@' + u.login;
+info.appendChild(nameEl);
+info.appendChild(subEl);
+item.appendChild(avWrap);
+item.appendChild(info);
 const count = unreadCounts[u.login] || 0;
-const badge = count > 0 ? '' + count + '' : '';
-const dot = '';
-item.innerHTML = '' + av + dot + '' +
-'' + escapeHtml(u.name) + '' +
-'' + escapeHtml(u.bio || '@' + u.login) + '' + badge;
+if (count > 0) {
+const badge = document.createElement('div');
+badge.className = 'unread-badge';
+badge.textContent = count;
+item.appendChild(badge);
+}
 item.onclick = () => selectChat(u.login);
 container.appendChild(item);
 });
@@ -602,72 +668,83 @@ const row = document.createElement('div');
 row.id = 'msg-' + msg.id;
 row.className = 'msg-row ' + (isMine ? 'mine' : 'other');
 const timeStr = new Date(msg.created_at).toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' });
-let mediaHtml = '';
-if (msg.media_type === 'image') mediaHtml = '';
-if (msg.media_type === 'video') mediaHtml = '';
-if (msg.media_type === 'voice') mediaHtml = '';
-const reactionsHtml = Object.entries(msg.reactions || {}).map(([emoji, users]) =>
-'' + emoji + ' ' + users.length + ''
-).join('');
-const editBtn = isMine && msg.text ? '✏️' : '';
-const delBtn = isMine ? '🗑️' : '';
-row.innerHTML =
-'' +
-(msg.text ? '' + escapeHtml(msg.text) + '' : '') +
-mediaHtml +
-(reactionsHtml ? '' + reactionsHtml + '' : '') +
-'' + (msg.edited ? 'изм. • ' : '') + timeStr + '' +
-'' +
-'' +
-'👍' +
-'❤️' +
-'🔥' +
-editBtn + delBtn +
-'';
-row.querySelector('.msg-bubble').onclick = () => {
+const bubble = document.createElement('div');
+bubble.className = 'msg-bubble';
+if (msg.text) {
+const textDiv = document.createElement('div');
+textDiv.className = 'msg-text';
+textDiv.textContent = msg.text;
+bubble.appendChild(textDiv);
+}
+if (msg.media_type === 'image') {
+const img = document.createElement('img');
+img.src = msg.media_url;
+img.className = 'msg-media';
+bubble.appendChild(img);
+} else if (msg.media_type === 'video') {
+const vid = document.createElement('video');
+vid.src = msg.media_url;
+vid.className = 'msg-media';
+vid.controls = true;
+bubble.appendChild(vid);
+} else if (msg.media_type === 'voice') {
+const aud = document.createElement('audio');
+aud.src = msg.media_url;
+aud.className = 'msg-audio';
+aud.controls = true;
+bubble.appendChild(aud);
+}
+const reactEntries = Object.entries(msg.reactions || {});
+if (reactEntries.length) {
+const rList = document.createElement('div');
+rList.className = 'reactions-list';
+reactEntries.forEach(([emoji, users]) => {
+const chip = document.createElement('span');
+chip.className = 'reaction-chip';
+chip.textContent = emoji + ' ' + users.length;
+chip.onclick = (e) => {
+e.stopPropagation();
+toggleReaction(msg.id, emoji);
+};
+rList.appendChild(chip);
+});
+bubble.appendChild(rList);
+}
+const meta = document.createElement('div');
+meta.className = 'msg-meta';
+meta.textContent = (msg.edited ? 'изм. • ' : '') + timeStr;
+bubble.appendChild(meta);
+const tools = document.createElement('div');
+tools.className = 'msg-tools';
+['👍', '❤️', '🔥'].forEach(emoji => {
+const btn = document.createElement('button');
+btn.textContent = emoji;
+btn.onclick = (e) => {
+e.stopPropagation();
+toggleReaction(msg.id, emoji);
+};
+tools.appendChild(btn);
+});
+if (isMine && msg.text) {
+const edBtn = document.createElement('button');
+edBtn.textContent = '✏️';
+edBtn.onclick = (e) => {
+e.stopPropagation();
+editMessage(msg.id);
+};
+tools.appendChild(edBtn);
+}
+if (isMine) {
+const delBtn = document.createElement('button');
+delBtn.textContent = '🗑️';
+delBtn.onclick = (e) => {
+e.stopPropagation();
+deleteMessage(msg.id);
+};
+tools.appendChild(delBtn);
+}
+bubble.onclick = () => {
 const wasOpen = row.classList.contains('show-tools');
 document.querySelectorAll('.msg-row.show-tools').forEach(el => el.classList.remove('show-tools'));
 if (!wasOpen) row.classList.add('show-tools');
 };
-row.querySelectorAll('.tool-react, .reaction-chip').forEach(btn => {
-btn.onclick = (e) => {
-e.stopPropagation();
-toggleReaction(msg.id, btn.dataset.emoji);
-};
-});
-const ed = row.querySelector('.tool-edit');
-if (ed) ed.onclick = (e) => { e.stopPropagation(); editMessage(msg.id); };
-const dl = row.querySelector('.tool-del');
-if (dl) dl.onclick = (e) => { e.stopPropagation(); deleteMessage(msg.id); };
-return row;
-}
-window.toggleReaction = async (id, emoji) => {
-const { data } = await sb.from('messages').select('reactions').eq('id', id).single();
-if (!data) return;
-const reactions = data.reactions || {};
-const list = reactions[emoji] || [];
-if (list.includes(me.login)) {
-reactions[emoji] = list.filter(u => u !== me.login);
-if (!reactions[emoji].length) delete reactions[emoji];
-} else {
-reactions[emoji] = [...list, me.login];
-}
-await sb.from('messages').update({ reactions }).eq('id', id);
-};
-window.deleteMessage = async (id) => {
-if (confirm('Удалить сообщение?')) await sb.from('messages').delete().eq('id', id);
-};
-window.editMessage = async (id) => {
-const oldText = document.getElementById('msg-' + id).querySelector('.msg-text')?.textContent || '';
-const newText = prompt('Редактировать сообщение:', oldText);
-if (newText !== null && newText.trim()) {
-await sb.from('messages').update({ text: newText.trim(), edited: true }).eq('id', id);
-}
-};
-function escapeHtml(str) {
-return String(str)
-.replace(/&/g, '&')
-.replace(/</g, '<')
-.replace(/>/g, '>')
-.replace(/"/g, '"');
-}
