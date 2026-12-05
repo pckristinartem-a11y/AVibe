@@ -5,7 +5,7 @@ const APP_UPDATES = new Array(
     date: '05.12.2026',
     items: new Array(
       'Добавлены всплывающие системные уведомления на ПК и Android',
-      'Автоматический запрос разрешения на уведомления при входе',
+      'Исправлено мгновенное удаление сообщений, редактирование и обновление реакций',
       'Переход в нужный чат по клику на уведомление'
     )
   },
@@ -340,7 +340,8 @@ async function enterApp() {
 document.getElementById('auth-screen').classList.add('hidden');
 document.getElementById('app-screen').classList.remove('hidden');
 requestSystemNotifications();
-const saved = JSON.parse(localStorage.getItem('avibe_chats_' + me.login) || '[]');
+const savedRaw = localStorage.getItem('avibe_chats_' + me.login);
+const saved = savedRaw ? JSON.parse(savedRaw) : new Array();
 activeContacts = new Set(saved);
 updateMyCard();
 renderChatsList();
@@ -361,12 +362,18 @@ syncTimer = setInterval(async () => {
 if (!me) return;
 const chatId = getActiveChatId();
 if (chatId) {
-const { data } = await sb.from('messages').select('*')
+const { data, error } = await sb.from('messages').select('*')
 .eq('chat_id', chatId)
 .order('created_at', { ascending: true });
-if (data && getActiveChatId() === chatId) {
+if (!error && data && getActiveChatId() === chatId) {
+const serverIds = new Set(data.map(m => m.id));
+document.querySelectorAll('#messages-container .msg-row').forEach(rowEl => {
+const domId = rowEl.id.replace('msg-', '');
+if (domId && !serverIds.has(domId)) rowEl.remove();
+});
 data.forEach(msg => {
-if (!document.getElementById('msg-' + msg.id)) {
+const existingEl = document.getElementById('msg-' + msg.id);
+if (!existingEl) {
 appendMessage(msg);
 if (msg.sender !== me.login) {
 playSound('receive');
@@ -377,6 +384,11 @@ const senderName = senderObj ? senderObj.name : msg.sender;
 const bodyText = msg.text || (msg.media_type === 'voice' ? '🎤 Голосовое сообщение' : '📎 Медиафайл');
 showSystemNotification('AVibe • ' + senderName, bodyText, currentTarget, currentChatType);
 }
+}
+} else {
+const sig = JSON.stringify({ t: msg.text, e: msg.edited, r: msg.reactions });
+if (existingEl.dataset.sig !== sig) {
+existingEl.replaceWith(buildMessageEl(msg));
 }
 }
 });
@@ -932,6 +944,7 @@ const isMine = msg.sender === me.login;
 const row = document.createElement('div');
 row.id = 'msg-' + msg.id;
 row.className = 'msg-row ' + (isMine ? 'mine' : 'other');
+row.dataset.sig = JSON.stringify({ t: msg.text, e: msg.edited, r: msg.reactions });
 const timeStr = new Date(msg.created_at).toLocaleTimeString('ru-RU', { hour: '2-digit', minute: '2-digit' });
 const bubble = document.createElement('div');
 bubble.className = 'msg-bubble';
@@ -1027,7 +1040,7 @@ row.appendChild(tools);
 return row;
 }
 window.toggleReaction = async (id, emoji) => {
-const { data } = await sb.from('messages').select('reactions').eq('id', id).single();
+const { data } = await sb.from('messages').select('*').eq('id', id).single();
 if (!data) return;
 const reactions = data.reactions || {};
 const list = reactions[emoji] || new Array();
@@ -1037,15 +1050,37 @@ if (!reactions[emoji].length) delete reactions[emoji];
 } else {
 reactions[emoji] = list.concat(new Array(me.login));
 }
-await sb.from('messages').update({ reactions }).eq('id', id);
+const { error } = await sb.from('messages').update({ reactions }).eq('id', id);
+if (!error) {
+data.reactions = reactions;
+const el = document.getElementById('msg-' + id);
+if (el) el.replaceWith(buildMessageEl(data));
+}
 };
 window.deleteMessage = async (id) => {
-if (confirm('Удалить сообщение?')) await sb.from('messages').delete().eq('id', id);
+if (!confirm('Удалить сообщение?')) return;
+const { error } = await sb.from('messages').delete().eq('id', id);
+if (error) {
+alert('Ошибка удаления: ' + error.message);
+return;
+}
+const el = document.getElementById('msg-' + id);
+if (el) el.remove();
 };
 window.editMessage = async (id) => {
-const oldText = document.getElementById('msg-' + id).querySelector('.msg-text')?.textContent || '';
+const rowEl = document.getElementById('msg-' + id);
+const oldText = rowEl ? (rowEl.querySelector('.msg-text')?.textContent || '') : '';
 const newText = prompt('Редактировать сообщение:', oldText);
 if (newText !== null && newText.trim()) {
-await sb.from('messages').update({ text: newText.trim(), edited: true }).eq('id', id);
+const { data, error } = await sb.from('messages')
+.update({ text: newText.trim(), edited: true })
+.eq('id', id)
+.select()
+.single();
+if (error) {
+alert('Ошибка редактирования: ' + error.message);
+return;
+}
+if (data && rowEl) rowEl.replaceWith(buildMessageEl(data));
 }
 };
