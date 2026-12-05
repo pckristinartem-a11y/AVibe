@@ -1,5 +1,14 @@
-const APP_VERSION = 'v1.3';
+const APP_VERSION = 'v1.4';
 const APP_UPDATES = new Array(
+  {
+    version: 'v1.4',
+    date: '05.12.2026',
+    items: new Array(
+      'Добавлены всплывающие системные уведомления на ПК и Android',
+      'Автоматический запрос разрешения на уведомления при входе',
+      'Переход в нужный чат по клику на уведомление'
+    )
+  },
   {
     version: 'v1.3',
     date: '05.12.2026',
@@ -49,6 +58,29 @@ let mediaRecorder = null, audioChunks = new Array(), pendingAvatarUrl = '';
 let pendingStoryImg = '', selectedStoryBg = 'linear-gradient(135deg, #2563eb, #7c3aed)';
 const unreadCounts = {};
 let activeContacts = new Set(), onlineUsers = new Set(), realtimeChannel = null, syncTimer = null;
+const notifiedMsgIds = new Set();
+
+function requestSystemNotifications() {
+  if ('Notification' in window && Notification.permission === 'default') {
+    Notification.requestPermission().catch(() => {});
+  }
+}
+
+function showSystemNotification(title, body, targetId, chatType) {
+  if (!('Notification' in window) || Notification.permission !== 'granted') return;
+  try {
+    const n = new Notification(title, {
+      body: body || 'Новое медиасообщение',
+      icon: 'icon.png',
+      tag: 'avibe-' + targetId
+    });
+    n.onclick = () => {
+      window.focus();
+      if (targetId) selectChat(targetId, chatType || 'dm');
+      n.close();
+    };
+  } catch (e) {}
+}
 
 function generateFiveDigitId(existingUids) {
   let code = '';
@@ -230,30 +262,28 @@ async function loadStories() {
 }
 
 function renderStoriesBar() {
-  const bar = document.getElementById('stories-bar');
-  if (!bar) return;
-  bar.innerHTML = '';
-
-  const addItem = document.createElement('div');
-  addItem.className = 'story-item';
-  const addRing = document.createElement('div');
-  addRing.className = 'story-ring add-ring';
-  const addInner = document.createElement('div');
-  addInner.className = 'story-ring-inner';
-  addInner.textContent = '+';
-  addRing.appendChild(addInner);
-  const addLabel = document.createElement('div');
-  addLabel.className = 'story-name';
-  addLabel.textContent = 'Статус';
-  addItem.appendChild(addRing);
-  addItem.appendChild(addLabel);
-  addItem.onclick = () => document.getElementById('add-story-modal').classList.remove('hidden');
-  bar.appendChild(addItem);
-
-  const seenAuthors = new Set();
-  storiesList.forEach(s => {
-    if (seenAuthors.has(s.author)) return;
-    seenAuthors.add(s.author);
+const bar = document.getElementById('stories-bar');
+if (!bar) return;
+bar.innerHTML = '';
+const addItem = document.createElement('div');
+addItem.className = 'story-item';
+const addRing = document.createElement('div');
+addRing.className = 'story-ring add-ring';
+const addInner = document.createElement('div');
+addInner.className = 'story-ring-inner';
+addInner.textContent = '+';
+addRing.appendChild(addInner);
+const addLabel = document.createElement('div');
+addLabel.className = 'story-name';
+addLabel.textContent = 'Статус';
+addItem.appendChild(addRing);
+addItem.appendChild(addLabel);
+addItem.onclick = () => document.getElementById('add-story-modal').classList.remove('hidden');
+bar.appendChild(addItem);
+const seenAuthors = new Set();
+storiesList.forEach(s => {
+if (seenAuthors.has(s.author)) return;
+seenAuthors.add(s.author);
 const u = usersList.find(x => x.login === s.author) || { name: s.author, avatar: '' };
 const item = document.createElement('div');
 item.className = 'story-item';
@@ -309,6 +339,7 @@ modal.classList.remove('hidden');
 async function enterApp() {
 document.getElementById('auth-screen').classList.add('hidden');
 document.getElementById('app-screen').classList.remove('hidden');
+requestSystemNotifications();
 const saved = JSON.parse(localStorage.getItem('avibe_chats_' + me.login) || '[]');
 activeContacts = new Set(saved);
 updateMyCard();
@@ -337,7 +368,16 @@ if (data && getActiveChatId() === chatId) {
 data.forEach(msg => {
 if (!document.getElementById('msg-' + msg.id)) {
 appendMessage(msg);
-if (msg.sender !== me.login) playSound('receive');
+if (msg.sender !== me.login) {
+playSound('receive');
+if (document.hidden && !notifiedMsgIds.has(msg.id)) {
+notifiedMsgIds.add(msg.id);
+const senderObj = usersList.find(u => u.login === msg.sender);
+const senderName = senderObj ? senderObj.name : msg.sender;
+const bodyText = msg.text || (msg.media_type === 'voice' ? '🎤 Голосовое сообщение' : '📎 Медиафайл');
+showSystemNotification('AVibe • ' + senderName, bodyText, currentTarget, currentChatType);
+}
+}
 }
 });
 }
@@ -846,6 +886,9 @@ return sb.storage.from('media').getPublicUrl(path).data.publicUrl;
 }
 function handleIncomingMessage(msg) {
 const activeId = getActiveChatId();
+const senderObj = usersList.find(u => u.login === msg.sender);
+const senderName = senderObj ? senderObj.name : msg.sender;
+const bodyText = msg.text || (msg.media_type === 'voice' ? '🎤 Голосовое сообщение' : '📎 Медиафайл');
 if (msg.chat_id.startsWith('grp_')) {
 const grp = groupsList.find(g => g.id === msg.chat_id);
 if (!grp) return;
@@ -856,6 +899,10 @@ if (msg.sender !== me.login) playSound('receive');
 unreadCounts[msg.chat_id] = (unreadCounts[msg.chat_id] || 0) + 1;
 renderChatsList();
 playSound('receive');
+}
+if (msg.sender !== me.login && (document.hidden || msg.chat_id !== activeId) && !notifiedMsgIds.has(msg.id)) {
+notifiedMsgIds.add(msg.id);
+showSystemNotification(grp.name + ' • ' + senderName, bodyText, grp.id, 'group');
 }
 return;
 }
@@ -868,6 +915,10 @@ if (msg.sender !== me.login) playSound('receive');
 unreadCounts[msg.sender] = (unreadCounts[msg.sender] || 0) + 1;
 renderChatsList();
 playSound('receive');
+}
+if (msg.sender !== me.login && (document.hidden || msg.chat_id !== activeId) && !notifiedMsgIds.has(msg.id)) {
+notifiedMsgIds.add(msg.id);
+showSystemNotification('AVibe • ' + senderName, bodyText, msg.sender, 'dm');
 }
 }
 function appendMessage(msg) {
