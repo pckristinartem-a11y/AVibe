@@ -4,9 +4,9 @@ const APP_UPDATES = new Array(
     version: 'v1.4',
     date: '05.12.2026',
     items: new Array(
+      'Автоматическое появление всех входящих и исходящих диалогов в списке чатов на любом устройстве',
       'Добавлены всплывающие системные уведомления на ПК и Android',
-      'Исправлено мгновенное удаление сообщений, редактирование и обновление реакций',
-      'Переход в нужный чат по клику на уведомление'
+      'Исправлено мгновенное удаление сообщений, редактирование и обновление реакций'
     )
   },
   {
@@ -336,6 +336,26 @@ delBtn.classList.add('hidden');
 }
 modal.classList.remove('hidden');
 }
+async function syncContactsFromServer() {
+if (!me) return;
+const { data, error } = await sb.from('messages').select('chat_id').like('chat_id', 'dm:%');
+if (error || !data) return;
+let added = false;
+data.forEach(row => {
+const parts = row.chat_id.split(':');
+if (parts.length === 3 && (parts.at(1) === me.login || parts.at(2) === me.login)) {
+const other = parts.at(1) === me.login ? parts.at(2) : parts.at(1);
+if (other && other !== me.login && !activeContacts.has(other)) {
+activeContacts.add(other);
+added = true;
+}
+}
+});
+if (added) {
+localStorage.setItem('avibe_chats_' + me.login, JSON.stringify(Array.from(activeContacts)));
+renderChatsList();
+}
+}
 async function enterApp() {
 document.getElementById('auth-screen').classList.add('hidden');
 document.getElementById('app-screen').classList.remove('hidden');
@@ -346,6 +366,7 @@ activeContacts = new Set(saved);
 updateMyCard();
 renderChatsList();
 await loadAllUsers();
+await syncContactsFromServer();
 await loadGroups();
 await loadStories();
 setupRealtime();
@@ -360,6 +381,7 @@ function startFallbackSync() {
 if (syncTimer) clearInterval(syncTimer);
 syncTimer = setInterval(async () => {
 if (!me) return;
+await syncContactsFromServer();
 const chatId = getActiveChatId();
 if (chatId) {
 const { data, error } = await sb.from('messages').select('*')
