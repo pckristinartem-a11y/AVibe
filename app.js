@@ -1,5 +1,13 @@
-const APP_VERSION = 'v1.5';
+const APP_VERSION = 'v1.6';
 const APP_UPDATES = new Array(
+  {
+    version: 'v1.6',
+    date: '05.12.2026',
+    items: new Array(
+      'Добавлена кнопка «Удалить друга» (очищает переписку и убирает контакт из списка)',
+      'Добавлена кнопка «Заблокировать» / «Разблокировать» в профиле собеседника'
+    )
+  },
   {
     version: 'v1.5',
     date: '05.12.2026',
@@ -47,9 +55,14 @@ let currentTarget = null, currentChatType = 'dm', typingTimer = null;
 let mediaRecorder = null, audioChunks = new Array(), pendingAvatarUrl = '';
 let pendingStoryImg = '', selectedStoryBg = 'linear-gradient(135deg, #2563eb, #7c3aed)';
 const unreadCounts = {};
-let activeContacts = new Set(), onlineUsers = new Set(), realtimeChannel = null, syncTimer = null;
+let activeContacts = new Set(), blockedUsers = new Set(), onlineUsers = new Set(), realtimeChannel = null, syncTimer = null;
 const notifiedMsgIds = new Set();
 let lastCheckTimestamp = Date.now();
+
+function saveBlockedList() {
+  if (!me) return;
+  localStorage.setItem('avibe_blocked_' + me.login, JSON.stringify(Array.from(blockedUsers)));
+}
 
 function requestSystemNotifications() {
   if ('Notification' in window && Notification.permission === 'default') {
@@ -85,12 +98,65 @@ window.addEventListener('DOMContentLoaded', () => {
   initUpdatesModal();
   initStoriesUI();
   initGroupsUI();
+  initDmActionsUI();
   const savedUser = localStorage.getItem('avibe_user');
   if (savedUser) {
     try { me = JSON.parse(savedUser); enterApp(); }
     catch (e) { localStorage.removeItem('avibe_user'); }
   }
 });
+
+function initDmActionsUI() {
+  const blockBtn = document.getElementById('block-user-btn');
+  const removeBtn = document.getElementById('remove-friend-btn');
+
+  if (blockBtn) {
+    blockBtn.onclick = () => {
+      if (currentChatType !== 'dm' || !currentTarget || currentTarget === me.login) return;
+      if (blockedUsers.has(currentTarget)) {
+        blockedUsers.delete(currentTarget);
+        saveBlockedList();
+        blockBtn.textContent = '🚫 Заблокировать';
+        blockBtn.style.color = '#fbbf24';
+        alert('Пользователь разблокирован');
+      } else {
+        if (!confirm('Заблокировать этого пользователя? Вы перестанете получать от него сообщения и уведомления.')) return;
+        blockedUsers.add(currentTarget);
+        saveBlockedList();
+        blockBtn.textContent = '✅ Разблокировать';
+        blockBtn.style.color = '#22c55e';
+        alert('Пользователь заблокирован');
+      }
+      renderChatsList();
+      updateChatHeader();
+    };
+  }
+
+  if (removeBtn) {
+    removeBtn.onclick = async () => {
+      if (currentChatType !== 'dm' || !currentTarget || currentTarget === me.login) return;
+      const targetLogin = currentTarget;
+      const p = usersList.find(u => u.login === targetLogin);
+      const label = p ? p.name : targetLogin;
+      if (!confirm('Удалить «' + label + '» из друзей и очистить ваш чат?')) return;
+
+      const chatId = getDirectChatId(me.login, targetLogin);
+      await sb.from('messages').delete().eq('chat_id', chatId);
+
+      activeContacts.delete(targetLogin);
+      localStorage.setItem('avibe_chats_' + me.login, JSON.stringify(Array.from(activeContacts)));
+      delete unreadCounts[targetLogin];
+
+      document.getElementById('user-info-modal').classList.add('hidden');
+      currentTarget = null;
+      document.getElementById('chat-panel').classList.add('mobile-hidden');
+      document.getElementById('sidebar').classList.remove('mobile-hidden');
+      new Array('chat-header', 'messages-container', 'chat-input-bar').forEach(id => document.getElementById(id).classList.add('hidden'));
+      document.getElementById('empty-chat-screen').classList.remove('hidden');
+      renderChatsList();
+    };
+  }
+}
 
 function initUpdatesModal() {
   const btn = document.getElementById('open-updates-btn');
@@ -193,61 +259,58 @@ function initGroupsUI() {
   if (deleteGroupBtn) {
     deleteGroupBtn.onclick = async () => {
       if (currentChatType !== 'group') return;
-      const grp = groupsList.find(g => g.id === currentTarget);
-      if (!grp) return;
-      if (!confirm('Удалить группу «' + grp.name + '» и все её сообщения?')) return;
-      await sb.from('messages').delete().eq('chat_id', grp.id);
-      const { error } = await sb.from('groups').delete().eq('id', grp.id);
-      if (error) return alert('Ошибка удаления группы: ' + error.message);
-      document.getElementById('user-info-modal').classList.add('hidden');
-      currentTarget = null;
-      document.getElementById('chat-panel').classList.add('mobile-hidden');
-      document.getElementById('sidebar').classList.remove('mobile-hidden');
-      new Array('chat-header', 'messages-container', 'chat-input-bar').forEach(id => document.getElementById(id).classList.add('hidden'));
-      document.getElementById('empty-chat-screen').classList.remove('hidden');
-      await loadGroups();
-    };
-  }
-
-  if (leaveGroupBtn) {
-    leaveGroupBtn.onclick = async () => {
-      if (currentChatType !== 'group') return;
-      const grp = groupsList.find(g => g.id === currentTarget);
-      if (!grp) return;
-      if (!confirm('Выйти из группы «' + grp.name + '»?')) return;
-      const members = (Array.isArray(grp.members) ? grp.members : new Array()).filter(login => login !== me.login);
-      const { error } = await sb.from('groups').update({ members }).eq('id', grp.id);
-      if (error) return alert('Ошибка выхода из группы: ' + error.message);
-      document.getElementById('user-info-modal').classList.add('hidden');
-      currentTarget = null;
-      document.getElementById('chat-panel').classList.add('mobile-hidden');
-      document.getElementById('sidebar').classList.remove('mobile-hidden');
-      new Array('chat-header', 'messages-container', 'chat-input-bar').forEach(id => document.getElementById(id).classList.add('hidden'));
-      document.getElementById('empty-chat-screen').classList.remove('hidden');
-      await loadGroups();
-    };
-  }
+const grp = groupsList.find(g => g.id === currentTarget);
+if (!grp) return;
+if (!confirm('Удалить группу «' + grp.name + '» и все её сообщения?')) return;
+await sb.from('messages').delete().eq('chat_id', grp.id);
+const { error } = await sb.from('groups').delete().eq('id', grp.id);
+if (error) return alert('Ошибка удаления группы: ' + error.message);
+document.getElementById('user-info-modal').classList.add('hidden');
+currentTarget = null;
+document.getElementById('chat-panel').classList.add('mobile-hidden');
+document.getElementById('sidebar').classList.remove('mobile-hidden');
+new Array('chat-header', 'messages-container', 'chat-input-bar').forEach(id => document.getElementById(id).classList.add('hidden'));
+document.getElementById('empty-chat-screen').classList.remove('hidden');
+await loadGroups();
+};
 }
-
+if (leaveGroupBtn) {
+leaveGroupBtn.onclick = async () => {
+if (currentChatType !== 'group') return;
+const grp = groupsList.find(g => g.id === currentTarget);
+if (!grp) return;
+if (!confirm('Выйти из группы «' + grp.name + '»?')) return;
+const members = (Array.isArray(grp.members) ? grp.members : new Array()).filter(login => login !== me.login);
+const { error } = await sb.from('groups').update({ members }).eq('id', grp.id);
+if (error) return alert('Ошибка выхода из группы: ' + error.message);
+document.getElementById('user-info-modal').classList.add('hidden');
+currentTarget = null;
+document.getElementById('chat-panel').classList.add('mobile-hidden');
+document.getElementById('sidebar').classList.remove('mobile-hidden');
+new Array('chat-header', 'messages-container', 'chat-input-bar').forEach(id => document.getElementById(id).classList.add('hidden'));
+document.getElementById('empty-chat-screen').classList.remove('hidden');
+await loadGroups();
+};
+}
+}
 async function loadGroups() {
-  const { data, error } = await sb.from('groups').select('*').order('created_at', { ascending: false });
-  if (error || !data) return;
-  groupsList = data.filter(g => Array.isArray(g.members) && g.members.includes(me.login));
-  renderChatsList();
+const { data, error } = await sb.from('groups').select('*').order('created_at', { ascending: false });
+if (error || !data) return;
+groupsList = data.filter(g => Array.isArray(g.members) && g.members.includes(me.login));
+renderChatsList();
 }
-
 function initStoriesUI() {
-  document.querySelectorAll('.color-dot').forEach(dot => {
-    dot.onclick = () => { selectedStoryBg = dot.dataset.bg; };
-  });
-  const fileIn = document.getElementById('story-file-input');
-  if (fileIn) {
-    fileIn.onchange = async (e) => {
-      const file = e.target.files.item(0);
-      if (!file) return;
-      const url = await uploadFile(file);
-      if (url) {
-        pendingStoryImg = url;
+document.querySelectorAll('.color-dot').forEach(dot => {
+dot.onclick = () => { selectedStoryBg = dot.dataset.bg; };
+});
+const fileIn = document.getElementById('story-file-input');
+if (fileIn) {
+fileIn.onchange = async (e) => {
+const file = e.target.files.item(0);
+if (!file) return;
+const url = await uploadFile(file);
+if (url) {
+pendingStoryImg = url;
 const prev = document.getElementById('story-preview-img');
 prev.src = url;
 prev.classList.remove('hidden');
@@ -311,7 +374,7 @@ addItem.onclick = () => document.getElementById('add-story-modal').classList.rem
 bar.appendChild(addItem);
 const seenAuthors = new Set();
 storiesList.forEach(s => {
-if (seenAuthors.has(s.author)) return;
+if (seenAuthors.has(s.author) || blockedUsers.has(s.author)) return;
 seenAuthors.add(s.author);
 const u = usersList.find(x => x.login === s.author) || { name: s.author, avatar: '' };
 const item = document.createElement('div');
@@ -374,7 +437,7 @@ data.forEach(row => {
 const parts = row.chat_id.split(':');
 if (parts.length === 3 && (parts.at(1) === me.login || parts.at(2) === me.login)) {
 const other = parts.at(1) === me.login ? parts.at(2) : parts.at(1);
-if (other && other !== me.login && !activeContacts.has(other)) {
+if (other && other !== me.login && !blockedUsers.has(other) && !activeContacts.has(other)) {
 activeContacts.add(other);
 added = true;
 }
@@ -393,6 +456,9 @@ lastCheckTimestamp = Date.now();
 const savedRaw = localStorage.getItem('avibe_chats_' + me.login);
 const saved = savedRaw ? JSON.parse(savedRaw) : new Array();
 activeContacts = new Set(saved);
+const blockedRaw = localStorage.getItem('avibe_blocked_' + me.login);
+const blocked = blockedRaw ? JSON.parse(blockedRaw) : new Array();
+blockedUsers = new Set(blocked);
 updateMyCard();
 renderChatsList();
 await loadAllUsers();
@@ -434,6 +500,7 @@ const domId = rowEl.id.replace('msg-', '');
 if (domId && !serverIds.has(domId)) rowEl.remove();
 });
 data.forEach(msg => {
+if (blockedUsers.has(msg.sender)) return;
 const existingEl = document.getElementById('msg-' + msg.id);
 if (!existingEl) {
 appendMessage(msg);
@@ -502,6 +569,7 @@ if (el) el.remove();
 .on('postgres_changes', { event: '', schema: 'public', table: 'groups' }, loadGroups)
 .on('postgres_changes', { event: '', schema: 'public', table: 'stories' }, loadStories)
 .on('broadcast', { event: 'typing' }, ({ payload }) => {
+if (blockedUsers.has(payload.from)) return;
 if (currentChatType === 'dm' && currentTarget === payload.from && payload.target === me.login && payload.from !== me.login) {
 const st = document.getElementById('chat-status');
 if (payload.isTyping) {
@@ -526,7 +594,7 @@ await realtimeChannel.track({ online_at: new Date().toISOString() });
 });
 }
 function addContactToList(login) {
-if (!login || login === me.login) return;
+if (!login || login === me.login || blockedUsers.has(login)) return;
 activeContacts.add(login);
 localStorage.setItem('avibe_chats_' + me.login, JSON.stringify(Array.from(activeContacts)));
 }
@@ -670,6 +738,7 @@ container.appendChild(emptyEl);
 return;
 }
 filtered.forEach(u => {
+const isBlocked = blockedUsers.has(u.login);
 const item = document.createElement('div');
 item.className = 'chat-item' + (currentChatType === 'dm' && currentTarget === u.login ? ' active' : '');
 const avWrap = document.createElement('div');
@@ -686,22 +755,22 @@ fb.textContent = u.name.charAt(0).toUpperCase();
 avWrap.appendChild(fb);
 }
 const dot = document.createElement('span');
-dot.className = 'status-dot' + (u.online ? ' online' : '');
+dot.className = 'status-dot' + (!isBlocked && u.online ? ' online' : '');
 avWrap.appendChild(dot);
 const info = document.createElement('div');
 info.className = 'chat-item-info';
 const nameEl = document.createElement('div');
 nameEl.className = 'chat-item-name';
-nameEl.textContent = u.name + (u.uid ? ' #' + u.uid : '');
+nameEl.textContent = u.name + (u.uid ? ' #' + u.uid : '') + (isBlocked ? ' 🚫' : '');
 const subEl = document.createElement('div');
 subEl.className = 'chat-item-sub';
-subEl.textContent = u.bio || 'ID: #' + (u.uid || '-----');
+subEl.textContent = isBlocked ? 'Пользователь заблокирован' : (u.bio || 'ID: #' + (u.uid || '-----'));
 info.appendChild(nameEl);
 info.appendChild(subEl);
 item.appendChild(avWrap);
 item.appendChild(info);
 const count = unreadCounts[u.login] || 0;
-if (count > 0) {
+if (count > 0 && !isBlocked) {
 const badge = document.createElement('div');
 badge.className = 'unread-badge';
 badge.textContent = count;
@@ -729,7 +798,11 @@ const chatId = getActiveChatId();
 const { data } = await sb.from('messages').select('*')
 .eq('chat_id', chatId)
 .order('created_at', { ascending: true });
-if (data && getActiveChatId() === chatId) data.forEach(appendMessage);
+if (data && getActiveChatId() === chatId) {
+data.forEach(msg => {
+if (!blockedUsers.has(msg.sender)) appendMessage(msg);
+});
+}
 }
 document.getElementById('back-btn').onclick = () => {
 currentTarget = null;
@@ -760,8 +833,9 @@ return;
 }
 const p = usersList.find(u => u.login === currentTarget);
 if (!p) return;
+const isBlocked = blockedUsers.has(p.login);
 document.getElementById('chat-title').textContent = p.name;
-document.getElementById('chat-status').textContent = p.online ? 'в сети' : 'не в сети';
+document.getElementById('chat-status').textContent = isBlocked ? 'заблокирован' : (p.online ? 'в сети' : 'не в сети');
 if (p.avatar) {
 img.src = p.avatar;
 img.classList.remove('hidden');
@@ -776,8 +850,10 @@ document.getElementById('chat-header-clickable').onclick = () => {
 const img = document.getElementById('view-user-avatar');
 const fb = document.getElementById('view-user-fallback');
 const addBox = document.getElementById('group-add-member-box');
+const dmBox = document.getElementById('dm-actions-box');
 const delGrpBtn = document.getElementById('delete-group-btn');
 const leaveGrpBtn = document.getElementById('leave-group-btn');
+const blockBtn = document.getElementById('block-user-btn');
 if (currentChatType === 'group') {
 const grp = groupsList.find(g => g.id === currentTarget);
 if (!grp) return;
@@ -791,6 +867,7 @@ document.getElementById('view-user-bio').textContent = 'Участники: ' + 
 fb.textContent = '👥';
 fb.classList.remove('hidden');
 img.classList.add('hidden');
+dmBox.classList.add('hidden');
 addBox.classList.remove('hidden');
 if (grp.owner === me.login) {
 delGrpBtn.classList.remove('hidden');
@@ -810,6 +887,18 @@ if (!p) return;
 document.getElementById('view-user-name').textContent = p.name;
 document.getElementById('view-user-login').textContent = 'ID: #' + (p.uid || '-----');
 document.getElementById('view-user-bio').textContent = p.bio || 'Пользователь ничего не указал о себе.';
+if (p.login !== me.login) {
+dmBox.classList.remove('hidden');
+if (blockedUsers.has(p.login)) {
+blockBtn.textContent = '✅ Разблокировать';
+blockBtn.style.color = '#22c55e';
+} else {
+blockBtn.textContent = '🚫 Заблокировать';
+blockBtn.style.color = '#fbbf24';
+}
+} else {
+dmBox.classList.add('hidden');
+}
 if (p.avatar) {
 img.src = p.avatar;
 img.classList.remove('hidden');
@@ -858,7 +947,8 @@ localStorage.setItem('avibe_user', JSON.stringify(me));
 updateMyCard();
 document.getElementById('profile-modal').classList.add('hidden');
 };
-document.getElementById('close-profile-btn').onclick = () => {
+document.getElementById('close-profile-btn').
+onclick = () => {
 document.getElementById('profile-modal').classList.add('hidden');
 };
 document.getElementById('logout-btn').onclick = () => {
@@ -871,6 +961,10 @@ msgInput.onkeydown = (e) => { if (e.key === 'Enter') sendTextMessage(); };
 async function sendTextMessage() {
 const text = msgInput.value.trim();
 if (!text || !currentTarget) return;
+if (currentChatType === 'dm' && blockedUsers.has(currentTarget)) {
+alert('Сначала разблокируйте пользователя, чтобы отправить ему сообщение.');
+return;
+}
 msgInput.value = '';
 sendTypingState(false);
 const ok = await createMessage({ text });
@@ -899,7 +993,7 @@ appendMessage(msg);
 return true;
 }
 function sendTypingState(isTyping) {
-if (!realtimeChannel || !currentTarget || currentChatType !== 'dm' || currentTarget === me.login) return;
+if (!realtimeChannel || !currentTarget || currentChatType !== 'dm' || currentTarget === me.login || blockedUsers.has(currentTarget)) return;
 realtimeChannel.send({
 type: 'broadcast',
 event: 'typing',
@@ -915,6 +1009,11 @@ typingTimer = setTimeout(() => sendTypingState(false), 2000);
 document.getElementById('media-input').onchange = async (e) => {
 const file = e.target.files.item(0);
 if (!file || !currentTarget) return;
+if (currentChatType === 'dm' && blockedUsers.has(currentTarget)) {
+alert('Сначала разблокируйте пользователя.');
+e.target.value = '';
+return;
+}
 const url = await uploadFile(file);
 if (url) {
 const type = file.type.startsWith('video') ? 'video' : 'image';
@@ -927,6 +1026,10 @@ const recordBtn = document.getElementById('record-btn');
 const recBanner = document.getElementById('recording-banner');
 recordBtn.onclick = async () => {
 if (!currentTarget) return;
+if (currentChatType === 'dm' && blockedUsers.has(currentTarget)) {
+alert('Сначала разблокируйте пользователя.');
+return;
+}
 if (!mediaRecorder || mediaRecorder.state === 'inactive') {
 try {
 const stream = await navigator.mediaDevices.getUserMedia({ audio: true });
@@ -960,6 +1063,7 @@ if (error) { alert('Ошибка загрузки файла: ' + error.message)
 return sb.storage.from('media').getPublicUrl(path).data.publicUrl;
 }
 function handleIncomingMessage(msg) {
+if (blockedUsers.has(msg.sender)) return;
 const activeId = getActiveChatId();
 const senderObj = usersList.find(u => u.login === msg.sender);
 const senderName = senderObj ? senderObj.name : msg.sender;
