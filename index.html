@@ -5,7 +5,7 @@
   <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no">
   <title>AVibe — Мессенджер</title>
   <link rel="icon" href="icon.png">
-  <link rel="stylesheet" href="style.css?v=7">
+  <link rel="stylesheet" href="style.css?v=8">
   <link rel="manifest" href="manifest.json">
   <meta name="theme-color" content="#0f172a">
   <script>
@@ -39,7 +39,7 @@
           <span>AVibe</span>
         </div>
         <div style="display:flex; align-items:center; gap:6px;">
-          <button id="open-updates-btn" class="secondary-btn" style="padding:4px 9px; font-size:12px; border-radius:999px;" title="Что нового">v1.6</button>
+          <button id="open-updates-btn" class="secondary-btn" style="padding:4px 9px; font-size:12px; border-radius:999px;" title="Что нового">v2.0</button>
           <button id="open-create-group-btn" class="icon-circle-btn" title="Создать группу">👥</button>
           <button id="open-profile-btn" class="icon-circle-btn" title="Настройки профиля">⚙️</button>
         </div>
@@ -78,7 +78,21 @@
           </div>
         </div>
       </header>
+      <div id="pinned-bar" class="pinned-bar hidden">
+        <div class="pinned-bar-info" id="pinned-bar-click">
+          <div class="pinned-bar-title">📌 Закреплённое сообщение</div>
+          <div class="pinned-bar-text" id="pinned-bar-text">Текст</div>
+        </div>
+        <button id="unpin-btn" class="pinned-unpin-btn" title="Открепить">✕</button>
+      </div>
       <div class="messages-container hidden" id="messages-container"></div>
+      <div id="reply-preview-bar" class="reply-preview-bar hidden">
+        <div class="reply-preview-content">
+          <div class="reply-preview-title" id="reply-preview-author">Ответ</div>
+          <div class="reply-preview-text" id="reply-preview-text">Сообщение</div>
+        </div>
+        <button id="cancel-reply-btn" class="pinned-unpin-btn">✕</button>
+      </div>
       <div id="recording-banner" class="recording-banner hidden">
         <span class="pulse-dot"></span> Идет запись голосового... Нажмите 🎤 чтобы отправить
       </div>
@@ -90,7 +104,7 @@
       </div>
     </main>
   </div>
-    <div id="profile-modal" class="modal-backdrop hidden">
+  <div id="profile-modal" class="modal-backdrop hidden">
     <div class="modal-card">
       <h3>Мой профиль</h3>
       <div class="avatar-upload-box">
@@ -98,15 +112,30 @@
         <label class="secondary-btn small-btn">📷 Выбрать фото профиля<input type="file" id="avatar-file-input" accept="image/*" hidden></label>
       </div>
       <div id="my-uid-badge" style="text-align:center; background:rgba(56,189,248,0.12); color:#38bdf8; padding:8px; border-radius:10px; font-weight:700; font-size:14px;">Ваш ID: -----</div>
+      <label class="field-label">Тема оформления</label>
+      <select id="theme-select">
+        <option value="default">🌌 Тёмная ночь (стандартная)</option>
+        <option value="emerald">🌲 Изумрудный лес</option>
+        <option value="purple">🔮 Фиолетовый неон</option>
+        <option value="light">☀️ Светлая тема</option>
+      </select>
       <label class="field-label">Отображаемое имя</label>
       <input type="text" id="edit-name" placeholder="Ваше имя">
       <label class="field-label">О себе</label>
-      <textarea id="edit-bio" rows="3" placeholder="Расскажите о себе..."></textarea>
+      <textarea id="edit-bio" rows="2" placeholder="Расскажите о себе..."></textarea>
       <div class="modal-buttons">
         <button id="save-profile-btn" class="primary-btn">Сохранить</button>
         <button id="close-profile-btn" class="secondary-btn">Отмена</button>
       </div>
       <button id="logout-btn" class="secondary-btn" style="color: #ef4444; margin-top: 4px;">🚪 Выйти из аккаунта</button>
+    </div>
+  </div>
+
+  <div id="forward-modal" class="modal-backdrop hidden">
+    <div class="modal-card">
+      <h3>↪️ Переслать сообщение</h3>
+      <div id="forward-list" class="forward-list"></div>
+      <button id="close-forward-btn" class="secondary-btn" style="width:100%;">Отмена</button>
     </div>
   </div>
 
@@ -193,7 +222,7 @@
     </div>
   </div>
 
-  <script src="supabase.js?v=7"></script>
-  <script src="app.js?v=7"></script>
+  <script src="supabase.js?v=8"></script>
+  <script src="app.js?v=8"></script>
 </body>
 </html>
