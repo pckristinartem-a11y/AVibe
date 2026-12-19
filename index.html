@@ -5,7 +5,7 @@
   <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no">
   <title>AVibe — Мессенджер</title>
   <link rel="icon" href="icon.png">
-  <link rel="stylesheet" href="style.css?v=9">
+  <link rel="stylesheet" href="style.css?v=10">
   <link rel="manifest" href="manifest.json">
   <meta name="theme-color" content="#0f172a">
   <script>
@@ -17,6 +17,18 @@
   </script>
 </head>
 <body>
+  <div id="pin-lock-screen" class="auth-screen hidden" style="z-index: 200; position: fixed; inset: 0; background: var(--bg-main);">
+    <div class="auth-card center-text">
+      <div style="font-size: 40px;">🔒</div>
+      <h3>AVibe заблокирован</h3>
+      <p class="auth-subtitle">Введите 4-значный PIN-код для входа</p>
+      <input type="password" id="pin-unlock-input" maxlength="4" inputmode="numeric" placeholder="••••" style="text-align:center; font-size:24px; letter-spacing:8px;">
+      <button id="pin-unlock-btn" class="primary-btn" style="width:100%;">Разблокировать</button>
+      <p id="pin-unlock-error" class="error-text"></p>
+      <button id="pin-forgot-btn" class="secondary-btn small-btn" style="margin-top:6px;">Выйти из аккаунта</button>
+    </div>
+  </div>
+
   <div id="auth-screen" class="auth-screen">
     <div class="auth-card">
       <div class="brand-logo center-logo">
@@ -39,9 +51,9 @@
           <span>AVibe</span>
         </div>
         <div style="display:flex; align-items:center; gap:6px;">
-          <button id="open-updates-btn" class="secondary-btn" style="padding:4px 9px; font-size:12px; border-radius:999px;" title="Что нового">v2.0</button>
-          <button id="open-create-group-btn" class="icon-circle-btn" title="Создать группу">👥</button>
-          <button id="open-profile-btn" class="icon-circle-btn" title="Настройки профиля">⚙️</button>
+          <button id="open-updates-btn" class="secondary-btn" style="padding:4px 9px; font-size:12px; border-radius:999px;" title="Что нового">v2.1</button>
+          <button id="open-create-group-btn" class="icon-circle-btn" title="Создать группу или канал">➕</button>
+          <button id="open-profile-btn" class="icon-circle-btn" title="Настройки профиля и безопасность">⚙️</button>
         </div>
       </div>
 
@@ -57,7 +69,7 @@
       <div class="stories-bar" id="stories-bar"></div>
 
       <div class="search-box">
-        <input type="text" id="search-input" placeholder="🔍 Поиск строго по 5-значному ID (например 48291)...">
+        <input type="text" id="search-input" placeholder="🔍 Поиск по 5-значному ID или названию канала...">
       </div>
       <div class="chats-list" id="chats-list"></div>
     </aside>
@@ -65,7 +77,7 @@
     <main class="chat-panel mobile-hidden" id="chat-panel">
       <div id="empty-chat-screen" class="empty-chat-placeholder">
         <div style="font-size: 46px;">💬</div>
-        <div>Выберите собеседника или группу, чтобы начать общение</div>
+        <div>Выберите собеседника, группу или канал, чтобы начать общение</div>
       </div>
       <header class="chat-header hidden" id="chat-header">
         <button id="back-btn" class="mobile-back-btn">←</button>
@@ -77,7 +89,11 @@
             <div id="chat-status" class="chat-status">в сети</div>
           </div>
         </div>
-        <button id="toggle-chat-search-btn" class="icon-circle-btn" title="Поиск по чату">🔍</button>
+        <div style="display:flex; align-items:center; gap:6px; flex-shrink:0;">
+          <button id="audio-call-btn" class="icon-circle-btn hidden" title="Аудиозвонок">📞</button>
+          <button id="video-call-btn" class="icon-circle-btn hidden" title="Видеозвонок">📹</button>
+          <button id="toggle-chat-search-btn" class="icon-circle-btn" title="Поиск по чату">🔍</button>
+        </div>
       </header>
 
       <div id="chat-search-bar" class="chat-search-bar hidden">
@@ -96,6 +112,10 @@
 
       <div class="messages-container hidden" id="messages-container"></div>
 
+      <div id="channel-readonly-banner" class="recording-banner hidden" style="background: rgba(56, 189, 248, 0.12); color: #38bdf8; justify-content: center;">
+        📢 В этом канале публикации может делать только создатель
+      </div>
+
       <div id="emoji-picker" class="emoji-picker hidden"></div>
 
       <div id="reply-preview-bar" class="reply-preview-bar hidden">
@@ -112,6 +132,7 @@
 
       <div class="chat-input-bar hidden" id="chat-input-bar">
         <label class="tool-btn" title="Прикрепить фото, видео или файл">📎<input type="file" id="media-input" hidden></label>
+        <button id="open-poll-btn" class="tool-btn hidden" title="Создать опрос">📊</button>
         <button id="emoji-btn" class="tool-btn" title="Эмодзи">😊</button>
         <input type="text" id="msg-input" placeholder="Сообщение..." autocomplete="off">
         <button id="record-btn" class="tool-btn" title="Записать голосовое">🎤</button>
@@ -120,9 +141,49 @@
     </main>
   </div>
 
-  <div id="profile-modal" class="modal-backdrop hidden">
+  <div id="poll-modal" class="modal-backdrop hidden">
     <div class="modal-card">
-      <h3>Мой профиль</h3>
+      <h3>📊 Создать опрос</h3>
+      <label class="field-label">Вопрос</label>
+      <input type="text" id="poll-question-input" placeholder="Например: Во сколько встречаемся?">
+      <label class="field-label">Варианты ответа (от 2 до 4)</label>
+      <input type="text" class="poll-opt-input" placeholder="Вариант 1">
+      <input type="text" class="poll-opt-input" placeholder="Вариант 2">
+      <input type="text" class="poll-opt-input" placeholder="Вариант 3 (необязательно)">
+      <input type="text" class="poll-opt-input" placeholder="Вариант 4 (необязательно)">
+      <div class="modal-buttons">
+        <button id="confirm-create-poll-btn" class="primary-btn">Опубликовать</button>
+        <button id="close-poll-btn" class="secondary-btn">Отмена</button>
+      </div>
+    </div>
+  </div>
+
+  <div id="call-modal" class="modal-backdrop hidden" style="z-index: 150;">
+    <div class="call-card">
+      <div class="call-header">
+        <div id="call-peer-name" style="font-weight:700; font-size:18px;">Собеседник</div>
+        <div id="call-status-text" style="font-size:13px; color:#38bdf8;">Вызов...</div>
+      </div>
+      <div class="call-videos">
+        <video id="remote-video" autoplay playsinline class="remote-video"></video>
+        <video id="local-video" autoplay playsinline muted class="local-video hidden"></video>
+        <div id="audio-call-avatar" class="avatar-large-fallback" style="width:96px; height:96px; font-size:38px;">📞</div>
+      </div>
+      <div id="incoming-call-controls" class="call-controls hidden">
+        <button id="accept-call-btn" class="call-btn accept">📞 Принять</button>
+        <button id="reject-call-btn" class="call-btn hangup">✕ Отклонить</button>
+      </div>
+      <div id="active-call-controls" class="call-controls">
+        <button id="toggle-mic-btn" class="call-btn neutral" title="Микрофон">🎤</button>
+        <button id="toggle-cam-btn" class="call-btn neutral hidden" title="Камера">📹</button>
+        <button id="hangup-call-btn" class="call-btn hangup" title="Завершить">📵 Завершить</button>
+      </div>
+    </div>
+  </div>
+
+  <div id="profile-modal" class="modal-backdrop hidden">
+    <div class="modal-card" style="max-height: 90dvh; overflow-y: auto;">
+      <h3>Мой профиль и безопасность</h3>
       <div class="avatar-upload-box">
         <img id="edit-avatar-preview" src="" class="avatar-large hidden">
         <label class="secondary-btn small-btn">📷 Выбрать фото профиля<input type="file" id="avatar-file-input" accept="image/*" hidden></label>
@@ -139,11 +200,21 @@
       <input type="text" id="edit-name" placeholder="Ваше имя">
       <label class="field-label">О себе</label>
       <textarea id="edit-bio" rows="2" placeholder="Расскажите о себе..."></textarea>
+
+      <div class="security-box">
+        <div style="font-weight:700; font-size:13px; color:#38bdf8; margin-bottom:6px;">🔐 Безопасность аккаунта</div>
+        <label class="field-label">PIN-код на вход в приложение (4 цифры, пусто — без PIN)</label>
+        <input type="password" id="edit-pin" maxlength="4" inputmode="numeric" placeholder="Например: 1234">
+        <label class="field-label" style="margin-top:6px; display:block;">Новый пароль (оставьте пустым, если не меняете)</label>
+        <input type="password" id="edit-new-password" placeholder="Новый пароль (от 4 символов)">
+      </div>
+
       <div class="modal-buttons">
         <button id="save-profile-btn" class="primary-btn">Сохранить</button>
         <button id="close-profile-btn" class="secondary-btn">Отмена</button>
       </div>
-      <button id="logout-btn" class="secondary-btn" style="color: #ef4444; margin-top: 4px;">🚪 Выйти из аккаунта</button>
+      <button id="logout-btn" class="secondary-btn" style="color: #fbbf24; margin-top: 4px;">🚪 Выйти из аккаунта</button>
+      <button id="delete-account-btn" class="secondary-btn" style="color: #ef4444; font-size: 13px;">🗑️ Удалить аккаунт навсегда</button>
     </div>
   </div>
 
@@ -179,12 +250,12 @@
       </div>
 
       <div id="group-add-member-box" class="hidden" style="width:100%; margin-top:8px; display:flex; flex-direction:column; gap:8px;">
-        <div style="display:flex; gap:6px; width:100%;">
+        <div id="add-member-row" style="display:flex; gap:6px; width:100%;">
           <input type="text" id="add-member-uid-input" placeholder="5-значный ID друга" maxlength="5" style="flex:1; padding:8px 10px; font-size:13px;">
           <button id="add-member-btn" class="primary-btn" style="padding:8px 12px; font-size:13px;">+ Добавить</button>
         </div>
-        <button id="leave-group-btn" class="secondary-btn hidden" style="width:100%; color:#fbbf24;">🚪 Выйти из группы</button>
-        <button id="delete-group-btn" class="secondary-btn hidden" style="width:100%; color:#ef4444;">🗑️ Удалить группу</button>
+        <button id="leave-group-btn" class="secondary-btn hidden" style="width:100%; color:#fbbf24;">🚪 Выйти / Отписаться</button>
+        <button id="delete-group-btn" class="secondary-btn hidden" style="width:100%; color:#ef4444;">🗑️ Удалить навсегда</button>
       </div>
       <button id="close-user-info-btn" class="secondary-btn" style="width:100%; margin-top:6px;">Закрыть</button>
     </div>
@@ -192,9 +263,16 @@
 
   <div id="create-group-modal" class="modal-backdrop hidden">
     <div class="modal-card">
-      <h3>👥 Создать группу</h3>
-      <label class="field-label">Название группы</label>
-      <input type="text" id="group-name-input" placeholder="Например: Одноклассники">
+      <h3>➕ Создать группу или канал</h3>
+      <label class="field-label">Тип сообщества</label>
+      <select id="community-type-select">
+        <option value="group">👥 Групповой чат (пишут все участники)</option>
+        <option value="channel">📢 Канал (посты публикует только создатель)</option>
+      </select>
+      <label class="field-label">Название</label>
+      <input type="text" id="group-name-input" placeholder="Например: Новости AVibe">
+      <label class="field-label" id="group-desc-label">Описание (необязательно)</label>
+      <input type="text" id="group-desc-input" placeholder="О чём этот чат или канал...">
       <label class="field-label">5-значные ID участников (через запятую)</label>
       <input type="text" id="group-members-input" placeholder="Например: 48291, 90314">
       <div class="modal-buttons">
@@ -248,7 +326,7 @@
     </div>
   </div>
 
-  <script src="supabase.js?v=9"></script>
-  <script src="app.js?v=9"></script>
+  <script src="supabase.js?v=10"></script>
+  <script src="app.js?v=10"></script>
 </body>
 </html>
