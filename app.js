@@ -215,37 +215,66 @@ function initV4FeaturesUI() {
   const vnoteModal = document.getElementById('video-note-modal');
   const vnoteLive = document.getElementById('video-note-live');
   const vnoteTimer = document.getElementById('video-note-timer');
-  const vnoteCanvas = document.getElementById('vnote-stitch-canvas');
   const switchCamBtn = document.getElementById('switch-vnote-cam-btn');
+  let vnoteSec = 0;
 
   const closeVnoteCamera = () => {
     clearInterval(vnoteTimerInt);
-    cancelAnimationFrame(vnoteDrawRaf);
     if (vnoteStream) { vnoteStream.getTracks().forEach(t => t.stop()); vnoteStream = null; }
     vnoteLive.srcObject = null;
     vnoteModal.classList.add('hidden');
   };
 
-  const openVnoteCameraStream = async (facing) => {
-    const newStream = await navigator.mediaDevices.getUserMedia({
-      video: { width: { ideal: 480 }, height: { ideal: 480 }, facingMode: facing },
+  const getSupportedVideoMime = () => {
+    const types = ['video/webm;codecs=vp8,opus', 'video/webm', 'video/mp4'];
+    for (const t of types) {
+      if (window.MediaRecorder && MediaRecorder.isTypeSupported && MediaRecorder.isTypeSupported(t)) return t;
+    }
+    return '';
+  };
+
+  const startVnoteRecording = async (facing, resetTimer) => {
+    if (vnoteStream) vnoteStream.getTracks().forEach(t => t.stop());
+    const stream = await navigator.mediaDevices.getUserMedia({
+      video: { facingMode: facing },
       audio: true
     });
-    if (vnoteStream) vnoteStream.getVideoTracks().forEach(t => t.stop());
-    vnoteStream = newStream;
-    vnoteLive.srcObject = newStream;
+    vnoteStream = stream;
+    vnoteLive.srcObject = stream;
     vnoteLive.classList.toggle('rear-cam', facing === 'environment');
     await vnoteLive.play().catch(() => {});
+
+    if (resetTimer) {
+      vnoteChunks = [];
+      vnoteSec = 0;
+      vnoteTimer.textContent = '0:00';
+      clearInterval(vnoteTimerInt);
+      vnoteTimerInt = setInterval(() => {
+        vnoteSec++;
+        vnoteTimer.textContent = Math.floor(vnoteSec / 60) + ':' + String(vnoteSec % 60).padStart(2, '0');
+        if (vnoteSec >= 60) document.getElementById('stop-send-vnote-btn').click();
+      }, 1000);
+    }
+
+    const mime = getSupportedVideoMime();
+    vnoteRecorder = mime ? new MediaRecorder(stream, { mimeType: mime }) : new MediaRecorder(stream);
+    vnoteRecorder.ondataavailable = (e) => { if (e.data && e.data.size > 0) vnoteChunks.push(e.data); };
+    vnoteRecorder.start(250);
   };
 
   if (switchCamBtn) {
     switchCamBtn.onclick = async () => {
       const nextFacing = vnoteFacing === 'user' ? 'environment' : 'user';
       try {
-        await openVnoteCameraStream(nextFacing);
+        if (vnoteRecorder && vnoteRecorder.state !== 'inactive') {
+          vnoteRecorder.onstop = null;
+          vnoteRecorder.stop();
+        }
+        await startVnoteRecording(nextFacing, false);
         vnoteFacing = nextFacing;
       } catch (e) {
         alert('Вторая камера недоступна на этом устройстве');
+        await startVnoteRecording(vnoteFacing, false).catch(() => {});
       }
     };
   }
@@ -256,63 +285,39 @@ function initV4FeaturesUI() {
       if (currentChatType === 'dm' && blockedUsers.has(currentTarget)) return alert('Сначала разблокируйте пользователя.');
       try {
         vnoteFacing = 'user';
-        await openVnoteCameraStream('user');
-
-        const sCtx = vnoteCanvas.getContext('2d');
-        const renderLoop = () => {
-          if (vnoteLive.readyState >= 2) {
-            const vw = vnoteLive.videoWidth || 360;
-            const vh = vnoteLive.videoHeight || 360;
-            const side = Math.min(vw, vh);
-            const sx = (vw - side) / 2;
-            const sy = (vh - side) / 2;
-            sCtx.save();
-            if (vnoteFacing === 'user') {
-              sCtx.translate(360, 0);
-              sCtx.scale(-1, 1);
-            }
-            sCtx.drawImage(vnoteLive, sx, sy, side, side, 0, 0, 360, 360);
-            sCtx.restore();
-          }
-          vnoteDrawRaf = requestAnimationFrame(renderLoop);
-        };
-        renderLoop();
-
-        const mixedStream = vnoteCanvas.captureStream(30);
-        vnoteStream.getAudioTracks().forEach(t => mixedStream.addTrack(t));
-
-        vnoteChunks = [];
-        vnoteRecorder = new MediaRecorder(mixedStream);
-        vnoteRecorder.ondataavailable = (e) => { if (e.data.size > 0) vnoteChunks.push(e.data); };
-        vnoteRecorder.start();
-
-        let sec = 0;
-        vnoteTimer.textContent = '0:00';
-        vnoteTimerInt = setInterval(() => {
-          sec++;
-          vnoteTimer.textContent = Math.floor(sec / 60) + ':' + String(sec % 60).padStart(2, '0');
-          if (sec >= 60) document.getElementById('stop-send-vnote-btn').click();
-        }, 1000);
         vnoteModal.classList.remove('hidden');
+        await startVnoteRecording('user', true);
       } catch (err) {
+        closeVnoteCamera();
         alert('Не удалось включить камеру/микрофон: ' + err.message);
       }
     };
   }
 
   document.getElementById('cancel-vnote-btn').onclick = () => {
-    if (vnoteRecorder && vnoteRecorder.state !== 'inactive') vnoteRecorder.stop();
+    if (vnoteRecorder && vnoteRecorder.state !== 'inactive') {
+      vnoteRecorder.onstop = null;
+      vnoteRecorder.stop();
+    }
     closeVnoteCamera();
   };
 
   document.getElementById('stop-send-vnote-btn').onclick = () => {
-    if (!vnoteRecorder || vnoteRecorder.state === 'inactive') return closeVnoteCamera();
-    vnoteRecorder.onstop = async () => {
-      const blob = new Blob(vnoteChunks, { type: 'video/webm' });
+    const finishAndUpload = async () => {
+      const mime = getSupportedVideoMime() || 'video/webm';
+      const ext = mime.includes('mp4') ? 'mp4' : 'webm';
+      const blob = new Blob(vnoteChunks, { type: mime });
       closeVnoteCamera();
-      const url = await uploadFile(blob, 'videonote.webm');
-      if (url && await createMessage({ mediaUrl: url, mediaType: 'videonote', fileName: 'videonote.webm' })) playSound('send');
+      if (!blob.size) return alert('Пустая запись, попробуйте ещё раз');
+      const url = await uploadFile(blob, 'videonote.' + ext);
+      if (url && await createMessage({ mediaUrl: url, mediaType: 'videonote', fileName: 'videonote.' + ext })) playSound('send');
     };
+
+    if (!vnoteRecorder || vnoteRecorder.state === 'inactive') {
+      finishAndUpload();
+      return;
+    }
+    vnoteRecorder.onstop = finishAndUpload;
     vnoteRecorder.stop();
   };
 
@@ -596,6 +601,7 @@ window.voteInPoll = async (msgId, optIndex) => {
     document.getElementById('msg-' + msgId)?.replaceWith(buildMessageEl(data));
   }
 };
+
 // === БЛОК 3 ИЗ 4 ===
 function initCallsUI() {
   document.getElementById('audio-call-btn').onclick = () => startCall(false);
