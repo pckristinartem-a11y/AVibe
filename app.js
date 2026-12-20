@@ -1,20 +1,19 @@
-// === ЧАСТЬ 1 ИЗ 3 ===
-const APP_VERSION = 'v4.1';
+// === БЛОК 1 ИЗ 4 ===
+const APP_VERSION = 'v4.2';
 const APP_UPDATES = [
+  {
+    version: 'v4.2',
+    date: '20.12.2026',
+    items: [
+      'Переключение камеры (🔄) прямо во время записи видеокружка (фронтальная ↔ основная)',
+      'Открытие любого видеокружка на полный экран по кнопке ⛶ со звуком и кнопкой скачивания'
+    ]
+  },
   {
     version: 'v4.1',
     date: '20.12.2026',
     items: [
-      'Отдельное окно «Контакты» (👥) в верхней панели со списком друзей и быстрым добавлением по ID',
-      'Кнопка «Добавить в контакты / В контактах» прямо в профиле собеседника',
-      'Удобный выбор участников галочками из списка контактов при создании группы или канала'
-    ]
-  },
-  {
-    version: 'v4.0',
-    date: '20.12.2026',
-    items: [
-      'Видеокружки, крестики-нолики, чек-листы, форматирование текста, отложенные сообщения и экспорт чата'
+      'Отдельное окно «Контакты» (👥), добавление в контакты из профиля и выбор участников галочками при создании группы/канала'
     ]
   }
 ];
@@ -36,7 +35,7 @@ function switchToProxy() {
 let me = null, usersList = [], groupsList = [], allCommunities = [], storiesList = [];
 let currentTarget = null, currentChatType = 'dm', typingTimer = null;
 let mediaRecorder = null, audioChunks = [], pendingAvatarUrl = '';
-let vnoteRecorder = null, vnoteChunks = [], vnoteStream = null, vnoteTimerInt = null;
+let vnoteRecorder = null, vnoteChunks = [], vnoteStream = null, vnoteTimerInt = null, vnoteDrawRaf = null, vnoteFacing = 'user';
 let pendingStoryImg = '', selectedStoryBg = 'linear-gradient(135deg, #2563eb, #7c3aed)';
 let replyToMsg = null, forwardMsgData = null;
 let expireSeconds = 0, isScreenSharing = false;
@@ -204,7 +203,7 @@ function renderContactsModal() {
     list.appendChild(row);
   });
 }
-
+// === БЛОК 2 ИЗ 4 ===
 function initV4FeaturesUI() {
   const extraBtn = document.getElementById('toggle-extra-btn');
   const extraMenu = document.getElementById('extra-tools-menu');
@@ -216,25 +215,77 @@ function initV4FeaturesUI() {
   const vnoteModal = document.getElementById('video-note-modal');
   const vnoteLive = document.getElementById('video-note-live');
   const vnoteTimer = document.getElementById('video-note-timer');
+  const vnoteCanvas = document.getElementById('vnote-stitch-canvas');
+  const switchCamBtn = document.getElementById('switch-vnote-cam-btn');
 
   const closeVnoteCamera = () => {
     clearInterval(vnoteTimerInt);
+    cancelAnimationFrame(vnoteDrawRaf);
     if (vnoteStream) { vnoteStream.getTracks().forEach(t => t.stop()); vnoteStream = null; }
     vnoteLive.srcObject = null;
     vnoteModal.classList.add('hidden');
   };
+
+  const openVnoteCameraStream = async (facing) => {
+    const newStream = await navigator.mediaDevices.getUserMedia({
+      video: { width: { ideal: 480 }, height: { ideal: 480 }, facingMode: facing },
+      audio: true
+    });
+    if (vnoteStream) vnoteStream.getVideoTracks().forEach(t => t.stop());
+    vnoteStream = newStream;
+    vnoteLive.srcObject = newStream;
+    vnoteLive.classList.toggle('rear-cam', facing === 'environment');
+    await vnoteLive.play().catch(() => {});
+  };
+
+  if (switchCamBtn) {
+    switchCamBtn.onclick = async () => {
+      const nextFacing = vnoteFacing === 'user' ? 'environment' : 'user';
+      try {
+        await openVnoteCameraStream(nextFacing);
+        vnoteFacing = nextFacing;
+      } catch (e) {
+        alert('Вторая камера недоступна на этом устройстве');
+      }
+    };
+  }
 
   if (vnoteBtn) {
     vnoteBtn.onclick = async () => {
       if (!currentTarget) return;
       if (currentChatType === 'dm' && blockedUsers.has(currentTarget)) return alert('Сначала разблокируйте пользователя.');
       try {
-        vnoteStream = await navigator.mediaDevices.getUserMedia({ video: { width: 320, height: 320, facingMode: 'user' }, audio: true });
-        vnoteLive.srcObject = vnoteStream;
+        vnoteFacing = 'user';
+        await openVnoteCameraStream('user');
+
+        const sCtx = vnoteCanvas.getContext('2d');
+        const renderLoop = () => {
+          if (vnoteLive.readyState >= 2) {
+            const vw = vnoteLive.videoWidth || 360;
+            const vh = vnoteLive.videoHeight || 360;
+            const side = Math.min(vw, vh);
+            const sx = (vw - side) / 2;
+            const sy = (vh - side) / 2;
+            sCtx.save();
+            if (vnoteFacing === 'user') {
+              sCtx.translate(360, 0);
+              sCtx.scale(-1, 1);
+            }
+            sCtx.drawImage(vnoteLive, sx, sy, side, side, 0, 0, 360, 360);
+            sCtx.restore();
+          }
+          vnoteDrawRaf = requestAnimationFrame(renderLoop);
+        };
+        renderLoop();
+
+        const mixedStream = vnoteCanvas.captureStream(30);
+        vnoteStream.getAudioTracks().forEach(t => mixedStream.addTrack(t));
+
         vnoteChunks = [];
-        vnoteRecorder = new MediaRecorder(vnoteStream);
+        vnoteRecorder = new MediaRecorder(mixedStream);
         vnoteRecorder.ondataavailable = (e) => { if (e.data.size > 0) vnoteChunks.push(e.data); };
         vnoteRecorder.start();
+
         let sec = 0;
         vnoteTimer.textContent = '0:00';
         vnoteTimerInt = setInterval(() => {
@@ -263,6 +314,14 @@ function initV4FeaturesUI() {
       if (url && await createMessage({ mediaUrl: url, mediaType: 'videonote', fileName: 'videonote.webm' })) playSound('send');
     };
     vnoteRecorder.stop();
+  };
+
+  const vnoteViewerModal = document.getElementById('vnote-viewer-modal');
+  const vnoteViewerVid = document.getElementById('vnote-viewer-video');
+  document.getElementById('close-vnote-viewer-btn').onclick = () => {
+    vnoteViewerVid.pause();
+    vnoteViewerVid.src = '';
+    vnoteViewerModal.classList.add('hidden');
   };
 
   const clModal = document.getElementById('checklist-modal');
@@ -537,7 +596,7 @@ window.voteInPoll = async (msgId, optIndex) => {
     document.getElementById('msg-' + msgId)?.replaceWith(buildMessageEl(data));
   }
 };
-// === ЧАСТЬ 2 ИЗ 3 ===
+// === БЛОК 3 ИЗ 4 ===
 function initCallsUI() {
   document.getElementById('audio-call-btn').onclick = () => startCall(false);
   document.getElementById('video-call-btn').onclick = () => startCall(true);
@@ -1087,7 +1146,7 @@ function initGroupsUI() {
     await loadGroups();
   };
 }
-
+// === ЧАСТЬ 4А ===
 async function loadGroups() {
   const { data, error } = await sb.from('groups').select('*').order('created_at', { ascending: false });
   if (error || !data) return;
@@ -1225,7 +1284,7 @@ async function syncContactsFromServer() {
   if (added) localStorage.setItem('avibe_chats_' + me.login, JSON.stringify(Array.from(activeContacts)));
   if (added || updatedMap) renderChatsList();
 }
-// === ЧАСТЬ 3А ===
+
 async function enterApp() {
   document.getElementById('auth-screen').classList.add('hidden');
   document.getElementById('app-screen').classList.remove('hidden');
@@ -1429,7 +1488,7 @@ function setupRealtime() {
       if (status === 'SUBSCRIBED') await realtimeChannel.track({ online_at: new Date().toISOString() });
     });
 }
-// === ЧАСТЬ 3Б ===
+// === ЧАСТЬ 4Б ===
 function addContactToList(login) {
   if (!login || login === me.login || blockedUsers.has(login)) return;
   activeContacts.add(login);
@@ -2208,11 +2267,32 @@ function buildMessageEl(msg) {
     vid.src = msg.media_url; vid.className = 'msg-media'; vid.controls = true;
     bubble.appendChild(vid);
   } else if (msg.media_type === 'videonote') {
+    const vWrap = document.createElement('div');
+    vWrap.className = 'vnote-wrap';
     const vnote = document.createElement('video');
     vnote.src = msg.media_url; vnote.className = 'msg-video-note';
     vnote.autoplay = true; vnote.loop = true; vnote.muted = true; vnote.playsInline = true;
     vnote.onclick = (e) => { e.stopPropagation(); vnote.muted = !vnote.muted; vnote.play(); };
-    bubble.appendChild(vnote);
+
+    const fsBtn = document.createElement('button');
+    fsBtn.type = 'button';
+    fsBtn.className = 'vnote-fs-btn';
+    fsBtn.title = 'Открыть на весь экран';
+    fsBtn.textContent = '⛶';
+    fsBtn.onclick = (e) => {
+      e.stopPropagation();
+      vnote.muted = true;
+      const viewer = document.getElementById('vnote-viewer-modal');
+      const vPlayer = document.getElementById('vnote-viewer-video');
+      document.getElementById('vnote-download').href = msg.media_url;
+      vPlayer.src = msg.media_url;
+      viewer.classList.remove('hidden');
+      vPlayer.play().catch(() => {});
+    };
+
+    vWrap.appendChild(vnote);
+    vWrap.appendChild(fsBtn);
+    bubble.appendChild(vWrap);
   } else if (msg.media_type === 'voice') {
     bubble.appendChild(buildVoicePlayer(msg.media_url));
   } else if (msg.media_type === 'file' && msg.media_url) {
