@@ -5,7 +5,7 @@
   <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no">
   <title>AVibe — Мессенджер</title>
   <link rel="icon" href="data:image/svg+xml,<svg xmlns='http://w3.org' viewBox='0 0 36 36'><rect x='2' y='2' width='32' height='32' rx='10' fill='%2338bdf8'/><path d='M18 9L11 26H14.5L16 22H20L21.5 26H25L18 9ZM17 19L18 15.5L19 19H17Z' fill='%230f172a'/></svg>">
-  <link rel="stylesheet" href="style.css?v=11">
+  <link rel="stylesheet" href="style.css?v=12">
   <meta name="theme-color" content="#0f172a">
   <script>
     if ('serviceWorker' in navigator) {
@@ -50,7 +50,7 @@
           <span>AVibe</span>
         </div>
         <div style="display:flex; align-items:center; gap:6px;">
-          <button id="open-updates-btn" class="secondary-btn" style="padding:4px 9px; font-size:12px; border-radius:999px;" title="Что нового">v2.1</button>
+          <button id="open-updates-btn" class="secondary-btn" style="padding:4px 9px; font-size:12px; border-radius:999px;" title="Что нового">v3.0</button>
           <button id="open-create-group-btn" class="icon-circle-btn" title="Создать группу или канал">➕</button>
           <button id="open-profile-btn" class="icon-circle-btn" title="Настройки профиля и безопасность">⚙️</button>
         </div>
@@ -89,6 +89,7 @@
           </div>
         </div>
         <div style="display:flex; align-items:center; gap:6px; flex-shrink:0;">
+          <button id="pin-chat-btn" class="icon-circle-btn" title="Закрепить/открепить чат в списке">📌</button>
           <button id="audio-call-btn" class="icon-circle-btn hidden" title="Аудиозвонок">📞</button>
           <button id="video-call-btn" class="icon-circle-btn hidden" title="Видеозвонок">📹</button>
           <button id="toggle-chat-search-btn" class="icon-circle-btn" title="Поиск по чату">🔍</button>
@@ -131,6 +132,8 @@
 
       <div class="chat-input-bar hidden" id="chat-input-bar">
         <label class="tool-btn" title="Прикрепить фото, видео или файл">📎<input type="file" id="media-input" hidden></label>
+        <button id="open-draw-btn" class="tool-btn" title="Нарисовать скетч">🎨</button>
+        <button id="timer-btn" class="tool-btn" title="Таймер исчезающего сообщения">⏱️</button>
         <button id="open-poll-btn" class="tool-btn hidden" title="Создать опрос">📊</button>
         <button id="emoji-btn" class="tool-btn" title="Эмодзи">😊</button>
         <input type="text" id="msg-input" placeholder="Сообщение..." autocomplete="off">
@@ -140,6 +143,27 @@
     </main>
   </div>
 
+  <!-- Модалка рисовалки -->
+  <div id="draw-modal" class="modal-backdrop hidden">
+    <div class="modal-card" style="max-width: 400px;">
+      <h3>🎨 Нарисовать скетч</h3>
+      <div class="draw-tools">
+        <button type="button" class="draw-color active" data-color="#38bdf8" style="background:#38bdf8;"></button>
+        <button type="button" class="draw-color" data-color="#ef4444" style="background:#ef4444;"></button>
+        <button type="button" class="draw-color" data-color="#22c55e" style="background:#22c55e;"></button>
+        <button type="button" class="draw-color" data-color="#facc15" style="background:#facc15;"></button>
+        <button type="button" class="draw-color" data-color="#ffffff" style="background:#ffffff;"></button>
+        <button type="button" id="clear-canvas-btn" class="secondary-btn small-btn" style="margin-left:auto;">Очистить</button>
+      </div>
+      <canvas id="sketch-canvas" width="350" height="260" class="sketch-canvas"></canvas>
+      <div class="modal-buttons">
+        <button id="send-sketch-btn" class="primary-btn">Отправить рисунок</button>
+        <button id="close-draw-btn" class="secondary-btn">Отмена</button>
+      </div>
+    </div>
+  </div>
+
+  <!-- Модалка создания опроса -->
   <div id="poll-modal" class="modal-backdrop hidden">
     <div class="modal-card">
       <h3>📊 Создать опрос</h3>
@@ -157,6 +181,7 @@
     </div>
   </div>
 
+  <!-- Окно аудио/видеозвонка -->
   <div id="call-modal" class="call-floating-window hidden">
     <div class="call-card">
       <div class="call-top-bar">
@@ -179,6 +204,7 @@
       <div id="active-call-controls" class="call-controls">
         <button id="toggle-mic-btn" class="call-btn neutral" title="Микрофон">🎤</button>
         <button id="toggle-cam-btn" class="call-btn neutral hidden" title="Камера">📹</button>
+        <button id="share-screen-btn" class="call-btn neutral" title="Демонстрация экрана">🖥️</button>
         <button id="hangup-call-btn" class="call-btn hangup" title="Завершить">📵 Завершить</button>
       </div>
     </div>
@@ -190,14 +216,26 @@
     <button id="expand-call-btn" class="call-min-btn" style="margin-left:6px;">↗</button>
   </div>
 
+  <!-- Модалка профиля, обоев и безопасности -->
   <div id="profile-modal" class="modal-backdrop hidden">
     <div class="modal-card" style="max-height: 90dvh; overflow-y: auto;">
-      <h3>Мой профиль и безопасность</h3>
+      <h3>Профиль, обои и безопасность</h3>
       <div class="avatar-upload-box">
         <img id="edit-avatar-preview" src="" class="avatar-large hidden">
         <label class="secondary-btn small-btn">📷 Выбрать фото профиля<input type="file" id="avatar-file-input" accept="image/*" hidden></label>
       </div>
       <div id="my-uid-badge" style="text-align:center; background:rgba(56,189,248,0.12); color:#38bdf8; padding:8px; border-radius:10px; font-weight:700; font-size:14px;">Ваш ID: -----</div>
+      
+      <label class="field-label">Статус активности рядом с именем</label>
+      <select id="status-emoji-select">
+        <option value="">Без статуса</option>
+        <option value="🎮">🎮 Играю</option>
+        <option value="📚">📚 Учусь / Работаю</option>
+        <option value="🎧">🎧 Слушаю музыку</option>
+        <option value="😴">😴 Сплю / Не беспокоить</option>
+        <option value="🔥">🔥 На связи</option>
+      </select>
+
       <label class="field-label">Тема оформления</label>
       <select id="theme-select">
         <option value="default">🌌 Тёмная ночь (стандартная)</option>
@@ -206,6 +244,16 @@
         <option value="purple">🔮 Фиолетовый неон</option>
         <option value="light">☀️ Светлая тема</option>
       </select>
+
+      <label class="field-label">Обои для чатов</label>
+      <select id="wallpaper-select">
+        <option value="none">Стандартный фон</option>
+        <option value="dots">✨ Звёздная пыль (узор)</option>
+        <option value="aurora">🌌 Северное сияние</option>
+        <option value="sunset">🌅 Вечерний закат</option>
+        <option value="matrix">🟢 Цифровая сетка</option>
+      </select>
+
       <label class="field-label">Отображаемое имя</label>
       <input type="text" id="edit-name" placeholder="Ваше имя">
       <label class="field-label">О себе</label>
@@ -336,7 +384,7 @@
     </div>
   </div>
 
-  <script src="supabase.js?v=11"></script>
-  <script src="app.js?v=11"></script>
+  <script src="supabase.js?v=12"></script>
+  <script src="app.js?v=12"></script>
 </body>
 </html>
