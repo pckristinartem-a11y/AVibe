@@ -1,23 +1,23 @@
 // === ЧАСТЬ 1 ИЗ 3 ===
-const APP_VERSION = 'v3.0';
+const APP_VERSION = 'v4.0';
 const APP_UPDATES = [
+  {
+    version: 'v4.0',
+    date: '20.12.2026',
+    items: [
+      'Видеокружки (⭕): запись круглых видеосообщений прямо с камеры',
+      'Мини-игры в чате: Крестики-нолики (🎮) прямо в сообщении, а также команды /dice (кубик) и /coin (монетка)',
+      'Интерактивные чек-листы (☑️): совместные списки задач с отметками в реальном времени',
+      'Форматирование текста (**жирный**, *курсив*, `код`, ~~зачёркнутый~~) и кликабельные ссылки',
+      'Отложенные сообщения (📅) по дате и времени',
+      'Экспорт переписки в .txt и быстрая очистка истории чата'
+    ]
+  },
   {
     version: 'v3.0',
     date: '20.12.2026',
     items: [
-      'Демонстрация экрана в звонках (🖥️) с переключением обратно на камеру',
-      'Кастомный плеер голосовых сообщений с ускорением 1x / 1.5x / 2x',
-      'Встроенная рисовалка скетчей (🎨) с выбором цвета и отправкой в чат',
-      'Обои для чатов (узоры и градиенты) и статусы активности рядом с именем (🎮, 📚, 🎧, 😴, 🔥)',
-      'Закрепление важных чатов (📌) в самом верху списка',
-      'Исчезающие сообщения с таймером самоуничтожения (⏱️ 10с / 30с / 1м)'
-    ]
-  },
-  {
-    version: 'v2.1',
-    date: '20.12.2026',
-    items: [
-      'Каналы, опросы в группах и каналах, WebRTC-звонки в сворачиваемом окне, PIN-код и чёрно-белая тема'
+      'Демонстрация экрана в звонках, плеер голосовых 1x/1.5x/2x, рисовалка скетчей, обои для чатов, статусы-эмодзи, закреп чатов и исчезающие сообщения'
     ]
   }
 ];
@@ -39,6 +39,7 @@ function switchToProxy() {
 let me = null, usersList = [], groupsList = [], allCommunities = [], storiesList = [];
 let currentTarget = null, currentChatType = 'dm', typingTimer = null;
 let mediaRecorder = null, audioChunks = [], pendingAvatarUrl = '';
+let vnoteRecorder = null, vnoteChunks = [], vnoteStream = null, vnoteTimerInt = null;
 let pendingStoryImg = '', selectedStoryBg = 'linear-gradient(135deg, #2563eb, #7c3aed)';
 let replyToMsg = null, forwardMsgData = null;
 let expireSeconds = 0, isScreenSharing = false;
@@ -121,6 +122,7 @@ window.addEventListener('DOMContentLoaded', () => {
   initCallsUI();
   initSecurityUI();
   initV3FeaturesUI();
+  initV4FeaturesUI();
 
   const savedUser = localStorage.getItem('avibe_user');
   if (savedUser) {
@@ -133,8 +135,191 @@ window.addEventListener('DOMContentLoaded', () => {
   }
 });
 
+function initV4FeaturesUI() {
+  const extraBtn = document.getElementById('toggle-extra-btn');
+  const extraMenu = document.getElementById('extra-tools-menu');
+  if (extraBtn && extraMenu) {
+    extraBtn.onclick = () => extraMenu.classList.toggle('hidden');
+  }
+
+  // Видеокружки
+  const vnoteBtn = document.getElementById('video-note-btn');
+  const vnoteModal = document.getElementById('video-note-modal');
+  const vnoteLive = document.getElementById('video-note-live');
+  const vnoteTimer = document.getElementById('video-note-timer');
+
+  const closeVnoteCamera = () => {
+    clearInterval(vnoteTimerInt);
+    if (vnoteStream) { vnoteStream.getTracks().forEach(t => t.stop()); vnoteStream = null; }
+    vnoteLive.srcObject = null;
+    vnoteModal.classList.add('hidden');
+  };
+
+  if (vnoteBtn) {
+    vnoteBtn.onclick = async () => {
+      if (!currentTarget) return;
+      if (currentChatType === 'dm' && blockedUsers.has(currentTarget)) return alert('Сначала разблокируйте пользователя.');
+      try {
+        vnoteStream = await navigator.mediaDevices.getUserMedia({ video: { width: 320, height: 320, facingMode: 'user' }, audio: true });
+        vnoteLive.srcObject = vnoteStream;
+        vnoteChunks = [];
+        vnoteRecorder = new MediaRecorder(vnoteStream);
+        vnoteRecorder.ondataavailable = (e) => { if (e.data.size > 0) vnoteChunks.push(e.data); };
+        vnoteRecorder.start();
+        let sec = 0;
+        vnoteTimer.textContent = '0:00';
+        vnoteTimerInt = setInterval(() => {
+          sec++;
+          vnoteTimer.textContent = Math.floor(sec / 60) + ':' + String(sec % 60).padStart(2, '0');
+          if (sec >= 60) document.getElementById('stop-send-vnote-btn').click();
+        }, 1000);
+        vnoteModal.classList.remove('hidden');
+      } catch (err) {
+        alert('Не удалось включить камеру/микрофон: ' + err.message);
+      }
+    };
+  }
+
+  document.getElementById('cancel-vnote-btn').onclick = () => {
+    if (vnoteRecorder && vnoteRecorder.state !== 'inactive') vnoteRecorder.stop();
+    closeVnoteCamera();
+  };
+
+  document.getElementById('stop-send-vnote-btn').onclick = () => {
+    if (!vnoteRecorder || vnoteRecorder.state === 'inactive') return closeVnoteCamera();
+    vnoteRecorder.onstop = async () => {
+      const blob = new Blob(vnoteChunks, { type: 'video/webm' });
+      closeVnoteCamera();
+      const url = await uploadFile(blob, 'videonote.webm');
+      if (url && await createMessage({ mediaUrl: url, mediaType: 'videonote', fileName: 'videonote.webm' })) playSound('send');
+    };
+    vnoteRecorder.stop();
+  };
+
+  // Чек-листы
+  const clModal = document.getElementById('checklist-modal');
+  document.getElementById('open-checklist-btn').onclick = () => {
+    extraMenu.classList.add('hidden');
+    document.getElementById('cl-title-input').value = '';
+    document.getElementById('cl-items-input').value = '';
+    clModal.classList.remove('hidden');
+  };
+  document.getElementById('close-cl-btn').onclick = () => clModal.classList.add('hidden');
+  document.getElementById('confirm-cl-btn').onclick = async () => {
+    const title = document.getElementById('cl-title-input').value.trim() || 'Чек-лист';
+    const lines = document.getElementById('cl-items-input').value.split('\n').map(s => s.trim()).filter(Boolean);
+    if (!lines.length) return alert('Добавьте хотя бы один пункт');
+    clModal.classList.add('hidden');
+    const ok = await createMessage({
+      text: '',
+      pollData: { type: 'checklist', title, items: lines.map(t => ({ text: t, done: false })) }
+    });
+    if (ok) playSound('send');
+  };
+
+  // Крестики-нолики
+  document.getElementById('send-ttt-btn').onclick = async () => {
+    extraMenu.classList.add('hidden');
+    const ok = await createMessage({
+      text: '',
+      pollData: { type: 'ttt', board: Array(9).fill(''), turn: 'X', playerX: me.login, playerO: '', winner: '' }
+    });
+    if (ok) playSound('send');
+  };
+
+  // Отложенные сообщения
+  const schedModal = document.getElementById('schedule-modal');
+  document.getElementById('open-schedule-btn').onclick = () => {
+    extraMenu.classList.add('hidden');
+    document.getElementById('sched-text-input').value = document.getElementById('msg-input').value.trim();
+    const dt = new Date(Date.now() + 5 * 60000);
+    dt.setMinutes(dt.getMinutes() - dt.getTimezoneOffset());
+    document.getElementById('sched-time-input').value = dt.toISOString().slice(0, 16);
+    schedModal.classList.remove('hidden');
+  };
+  document.getElementById('close-sched-btn').onclick = () => schedModal.classList.add('hidden');
+  document.getElementById('confirm-sched-btn').onclick = () => {
+    const text = document.getElementById('sched-text-input').value.trim();
+    const timeVal = document.getElementById('sched-time-input').value;
+    if (!text || !timeVal) return alert('Введите текст и выберите время');
+    const sendAt = new Date(timeVal).getTime();
+    if (sendAt <= Date.now()) return alert('Выберите время в будущем');
+    const chatId = getActiveChatId();
+    if (!chatId) return;
+    const key = 'avibe_sched_' + me.login;
+    const list = JSON.parse(localStorage.getItem(key) || '[]');
+    list.push({ id: Date.now().toString(36), chat_id: chatId, text, sendAt });
+    localStorage.setItem(key, JSON.stringify(list));
+    document.getElementById('msg-input').value = '';
+    schedModal.classList.add('hidden');
+    alert('Сообщение запланировано на ' + new Date(sendAt).toLocaleString('ru-RU'));
+  };
+
+  // Экспорт переписки и очистка истории
+  document.getElementById('export-chat-btn').onclick = async () => {
+    const chatId = getActiveChatId();
+    if (!chatId) return;
+    const { data } = await sb.from('messages').select('*').eq('chat_id', chatId).order('created_at', { ascending: true });
+    if (!data || !data.length) return alert('Переписка пуста');
+    const lines = data.map(m => {
+      const d = new Date(m.created_at).toLocaleString('ru-RU');
+      const u = usersList.find(x => x.login === m.sender);
+      const author = u ? u.name : m.sender;
+      const content = m.text || (m.media_type ? '[' + m.media_type + ']' : '[интерактив]');
+      return `[${d}] ${author}: ${content}`;
+    });
+    const blob = new Blob([lines.join('\n')], { type: 'text/plain;charset=utf-8' });
+    const a = document.createElement('a');
+    a.href = URL.createObjectURL(blob);
+    a.download = 'AVibe_chat_' + Date.now() + '.txt';
+    a.click();
+  };
+
+  document.getElementById('clear-history-btn').onclick = async () => {
+    const chatId = getActiveChatId();
+    if (!chatId || !confirm('Очистить всю историю сообщений в этом чате?')) return;
+    await sb.from('messages').delete().eq('chat_id', chatId);
+    document.getElementById('messages-container').innerHTML = '';
+    delete lastMessagesMap[chatId];
+    renderChatsList();
+    document.getElementById('user-info-modal').classList.add('hidden');
+  };
+}
+
+window.toggleChecklistItem = async (msgId, itemIdx) => {
+  const { data } = await sb.from('messages').select('*').eq('id', msgId).single();
+  if (!data || !data.poll_data || data.poll_data.type !== 'checklist') return;
+  const cl = data.poll_data;
+  if (cl.items[itemIdx]) cl.items[itemIdx].done = !cl.items[itemIdx].done;
+  const { error } = await sb.from('messages').update({ poll_data: cl }).eq('id', msgId);
+  if (!error) { data.poll_data = cl; document.getElementById('msg-' + msgId)?.replaceWith(buildMessageEl(data)); }
+};
+
+window.playTttMove = async (msgId, cellIdx) => {
+  const { data } = await sb.from('messages').select('*').eq('id', msgId).single();
+  if (!data || !data.poll_data || data.poll_data.type !== 'ttt') return;
+  const g = data.poll_data;
+  if (g.winner || g.board[cellIdx]) return;
+  if (g.turn === 'X' && g.playerX !== me.login) return;
+  if (g.turn === 'O') {
+    if (!g.playerO && me.login !== g.playerX) g.playerO = me.login;
+    else if (g.playerO !== me.login) return;
+  }
+  g.board[cellIdx] = g.turn;
+  const wins = [[0,1,2],[3,4,5],[6,7,8],[0,3,6],[1,4,7],[2,5,8],[0,4,8],[2,4,6]];
+  for (const [a, b, c] of wins) {
+    if (g.board[a] && g.board[a] === g.board[b] && g.board[a] === g.board[c]) {
+      g.winner = g.board[a];
+      break;
+    }
+  }
+  if (!g.winner && !g.board.includes('')) g.winner = 'DRAW';
+  if (!g.winner) g.turn = g.turn === 'X' ? 'O' : 'X';
+  const { error } = await sb.from('messages').update({ poll_data: g }).eq('id', msgId);
+  if (!error) { data.poll_data = g; document.getElementById('msg-' + msgId)?.replaceWith(buildMessageEl(data)); }
+};
+
 function initV3FeaturesUI() {
-  // Таймер исчезающих сообщений
   const timerBtn = document.getElementById('timer-btn');
   const steps = [0, 10, 30, 60];
   if (timerBtn) {
@@ -142,16 +327,15 @@ function initV3FeaturesUI() {
       const idx = (steps.indexOf(expireSeconds) + 1) % steps.length;
       expireSeconds = steps[idx];
       if (expireSeconds === 0) {
-        timerBtn.textContent = '⏱️';
-        timerBtn.classList.remove('timer-active');
+        timerBtn.textContent = '⏱️ Таймер: выкл';
+        timerBtn.classList.remove('active-chip');
       } else {
-        timerBtn.textContent = expireSeconds + 'с';
-        timerBtn.classList.add('timer-active');
+        timerBtn.textContent = '⏱️ Таймер: ' + expireSeconds + 'с';
+        timerBtn.classList.add('active-chip');
       }
     };
   }
 
-  // Закрепление чата в списке
   const pinChatBtn = document.getElementById('pin-chat-btn');
   if (pinChatBtn) {
     pinChatBtn.onclick = () => {
@@ -164,13 +348,13 @@ function initV3FeaturesUI() {
     };
   }
 
-  // Рисовалка скетчей
   const drawModal = document.getElementById('draw-modal');
   const canvas = document.getElementById('sketch-canvas');
   const ctx = canvas ? canvas.getContext('2d') : null;
   let drawing = false, brushColor = '#38bdf8';
 
   document.getElementById('open-draw-btn').onclick = () => {
+    document.getElementById('extra-tools-menu').classList.add('hidden');
     if (!currentTarget) return;
     if (currentChatType === 'dm' && blockedUsers.has(currentTarget)) return alert('Сначала разблокируйте пользователя.');
     if (ctx) { ctx.fillStyle = '#090d16'; ctx.fillRect(0, 0, canvas.width, canvas.height); }
@@ -194,27 +378,10 @@ function initV3FeaturesUI() {
       const rect = canvas.getBoundingClientRect();
       const clientX = e.touches ? e.touches[0].clientX : e.clientX;
       const clientY = e.touches ? e.touches[0].clientY : e.clientY;
-      return {
-        x: (clientX - rect.left) * (canvas.width / rect.width),
-        y: (clientY - rect.top) * (canvas.height / rect.height)
-      };
+      return { x: (clientX - rect.left) * (canvas.width / rect.width), y: (clientY - rect.top) * (canvas.height / rect.height) };
     };
-    const startDraw = (e) => {
-      drawing = true;
-      const p = getPos(e);
-      ctx.beginPath();
-      ctx.moveTo(p.x, p.y);
-    };
-    const moveDraw = (e) => {
-      if (!drawing) return;
-      e.preventDefault();
-      const p = getPos(e);
-      ctx.lineWidth = 4;
-      ctx.lineCap = 'round';
-      ctx.strokeStyle = brushColor;
-      ctx.lineTo(p.x, p.y);
-      ctx.stroke();
-    };
+    const startDraw = (e) => { drawing = true; const p = getPos(e); ctx.beginPath(); ctx.moveTo(p.x, p.y); };
+    const moveDraw = (e) => { if (!drawing) return; e.preventDefault(); const p = getPos(e); ctx.lineWidth = 4; ctx.lineCap = 'round'; ctx.strokeStyle = brushColor; ctx.lineTo(p.x, p.y); ctx.stroke(); };
     const endDraw = () => { drawing = false; };
 
     canvas.addEventListener('mousedown', startDraw);
@@ -274,6 +441,7 @@ function initSecurityUI() {
 function initPollsUI() {
   const modal = document.getElementById('poll-modal');
   document.getElementById('open-poll-btn').onclick = () => {
+    document.getElementById('extra-tools-menu').classList.add('hidden');
     document.getElementById('poll-question-input').value = '';
     document.querySelectorAll('.poll-opt-input').forEach(i => i.value = '');
     modal.classList.remove('hidden');
@@ -303,7 +471,7 @@ window.voteInPoll = async (msgId, optIndex) => {
     document.getElementById('msg-' + msgId)?.replaceWith(buildMessageEl(data));
   }
 };
-
+// === ЧАСТЬ 2 ИЗ 3 ===
 function initCallsUI() {
   document.getElementById('audio-call-btn').onclick = () => startCall(false);
   document.getElementById('video-call-btn').onclick = () => startCall(true);
@@ -324,7 +492,6 @@ function initCallsUI() {
     };
   }
 
-  // Демонстрация экрана
   const shareBtn = document.getElementById('share-screen-btn');
   if (shareBtn) {
     shareBtn.onclick = async () => {
@@ -491,7 +658,7 @@ function endCall(notifyPeer) {
   isScreenSharing = false;
   iceCandidatesQueue = [];
 }
-// === ЧАСТЬ 2 ИЗ 3 ===
+
 function initV2FeaturesUI() {
   document.getElementById('cancel-reply-btn').onclick = clearReplyState;
   document.getElementById('close-forward-btn').onclick = () => { forwardMsgData = null; document.getElementById('forward-modal').classList.add('hidden'); };
@@ -567,7 +734,7 @@ function openLightbox(url) {
 function setReplyState(msg) {
   const authorObj = usersList.find(u => u.login === msg.sender);
   const authorName = msg.sender === me.login ? 'Вы' : (authorObj ? authorObj.name : msg.sender);
-  const previewText = msg.poll_data ? ('📊 ' + msg.poll_data.question) : (msg.text || (msg.media_type === 'voice' ? '🎤 Голосовое' : (msg.file_name || '📎 Медиафайл')));
+  const previewText = msg.poll_data ? (msg.poll_data.type === 'checklist' ? '☑️ Чек-лист' : (msg.poll_data.type === 'ttt' ? '🎮 Крестики-нолики' : '📊 ' + msg.poll_data.question)) : (msg.text || (msg.media_type === 'voice' ? '🎤 Голосовое' : (msg.media_type === 'videonote' ? '⭕ Видеокружок' : (msg.file_name || '📎 Медиафайл'))));
   replyToMsg = { id: msg.id, sender: msg.sender, authorName, text: previewText };
   document.getElementById('reply-preview-author').textContent = 'Ответ: ' + authorName;
   document.getElementById('reply-preview-text').textContent = previewText;
@@ -605,7 +772,7 @@ function renderPinnedBar() {
 async function pinMessage(msg) {
   const chatId = getActiveChatId();
   if (!chatId) return;
-  const label = msg.poll_data ? ('📊 ' + msg.poll_data.question) : (msg.text || (msg.media_type === 'voice' ? '🎤 Голосовое' : (msg.file_name || '📎 Медиафайл')));
+  const label = msg.poll_data ? (msg.poll_data.type === 'checklist' ? '☑️ Чек-лист' : (msg.poll_data.type === 'ttt' ? '🎮 Крестики-нолики' : '📊 ' + msg.poll_data.question)) : (msg.text || (msg.media_type === 'voice' ? '🎤 Голосовое' : (msg.media_type === 'videonote' ? '⭕ Видеокружок' : (msg.file_name || '📎 Медиафайл'))));
   const pinPayload = { id: msg.id, text: label };
   if (currentChatType === 'group') { await sb.from('groups').update({ pinned_msg: pinPayload }).eq('id', chatId); await loadGroups(); }
   else localStorage.setItem('avibe_pin_' + me.login + '_' + chatId, JSON.stringify(pinPayload));
@@ -898,9 +1065,12 @@ function formatPreviewLabel(msg) {
   if (!msg) return '';
   const prefix = msg.sender === me.login ? 'Вы: ' : '';
   if (msg.expires_at) return prefix + '⏱️ Исчезающее сообщение';
+  if (msg.poll_data?.type === 'checklist') return prefix + '☑️ ' + (msg.poll_data.title || 'Чек-лист');
+  if (msg.poll_data?.type === 'ttt') return prefix + '🎮 Крестики-нолики';
   if (msg.poll_data?.question) return prefix + '📊 ' + msg.poll_data.question;
   if (msg.text) return prefix + msg.text;
   if (msg.media_type === 'voice') return prefix + '🎤 Голосовое сообщение';
+  if (msg.media_type === 'videonote') return prefix + '⭕ Видеокружок';
   if (msg.media_type === 'image') return prefix + '🖼️ Фотография';
   if (msg.media_type === 'video') return prefix + '🎬 Видео';
   if (msg.media_type === 'file') return prefix + '📄 ' + (msg.file_name || 'Файл');
@@ -978,11 +1148,50 @@ function cleanupExpiredMessages() {
   });
 }
 
+async function processScheduledMessages() {
+  if (!me) return;
+  const key = 'avibe_sched_' + me.login;
+  const list = JSON.parse(localStorage.getItem(key) || '[]');
+  if (!list.length) return;
+  const now = Date.now();
+  const due = list.filter(item => item.sendAt <= now);
+  if (!due.length) return;
+  const remaining = list.filter(item => item.sendAt > now);
+  localStorage.setItem(key, JSON.stringify(remaining));
+
+  for (const item of due) {
+    const msg = {
+      id: Date.now().toString(36) + Math.random().toString(36).slice(2, 7),
+      chat_id: item.chat_id,
+      sender: me.login,
+      text: item.text,
+      media_url: '',
+      media_type: '',
+      file_name: '',
+      poll_data: null,
+      reply_to: null,
+      expires_at: null,
+      is_read: false,
+      edited: false,
+      reactions: {},
+      created_at: Date.now()
+    };
+    const { error } = await sb.from('messages').insert([msg]);
+    if (!error) {
+      lastMessagesMap[item.chat_id] = msg;
+      if (getActiveChatId() === item.chat_id) appendMessage(msg);
+      renderChatsList();
+      playSound('send');
+    }
+  }
+}
+
 function startFallbackSync() {
   if (syncTimer) clearInterval(syncTimer);
   syncTimer = setInterval(async () => {
     if (!me) return;
     cleanupExpiredMessages();
+    await processScheduledMessages();
     await syncContactsFromServer();
     await loadGroups();
     const { data: recentMsgs } = await sb.from('messages').select('*').gt('created_at', lastCheckTimestamp).order('created_at', { ascending: true });
@@ -1307,6 +1516,7 @@ async function selectChat(targetId, type = 'dm') {
   currentChatType = type;
   clearReplyState();
   document.getElementById('emoji-picker').classList.add('hidden');
+  document.getElementById('extra-tools-menu').classList.add('hidden');
   document.getElementById('chat-search-bar').classList.add('hidden');
   document.getElementById('chat-search-input').value = '';
   document.getElementById('chat-search-count').textContent = '';
@@ -1518,12 +1728,22 @@ document.getElementById('send-btn').onclick = sendTextMessage;
 msgInput.onkeydown = (e) => { if (e.key === 'Enter') sendTextMessage(); };
 
 async function sendTextMessage() {
-  const text = msgInput.value.trim();
+  let text = msgInput.value.trim();
   if (!text || !currentTarget) return;
   if (currentChatType === 'dm' && blockedUsers.has(currentTarget)) return alert('Сначала разблокируйте пользователя.');
   msgInput.value = '';
   document.getElementById('emoji-picker').classList.add('hidden');
+  document.getElementById('extra-tools-menu').classList.add('hidden');
   sendTypingState(false);
+
+  if (text.toLowerCase() === '/dice') {
+    const val = Math.floor(Math.random() * 6) + 1;
+    text = `🎲 Бросок кубика: выпало **${val}**`;
+  } else if (text.toLowerCase() === '/coin') {
+    const side = Math.random() < 0.5 ? 'Орёл 🦅' : 'Решка 🪙';
+    text = `🪙 Подброшена монетка: **${side}**`;
+  }
+
   const ok = await createMessage({ text });
   if (ok) playSound('send');
 }
@@ -1570,6 +1790,7 @@ msgInput.oninput = () => {
 };
 
 document.getElementById('media-input').onchange = async (e) => {
+  document.getElementById('extra-tools-menu').classList.add('hidden');
   const file = e.target.files[0];
   if (!file || !currentTarget) return;
   if (currentChatType === 'dm' && blockedUsers.has(currentTarget)) { e.target.value = ''; return alert('Сначала разблокируйте пользователя.'); }
@@ -1623,7 +1844,7 @@ function handleIncomingMessage(msg) {
   const activeId = getActiveChatId();
   const senderObj = usersList.find(u => u.login === msg.sender);
   const senderName = senderObj ? senderObj.name : msg.sender;
-  const bodyText = msg.expires_at ? '⏱️ Исчезающее сообщение' : (msg.poll_data ? ('📊 ' + msg.poll_data.question) : (msg.text || (msg.media_type === 'voice' ? '🎤 Голосовое' : (msg.file_name || '📎 Медиафайл'))));
+  const bodyText = formatPreviewLabel(msg).replace(/^Вы:\s*/, '');
 
   if (msg.chat_id.startsWith('grp_')) {
     const grp = groupsList.find(g => g.id === msg.chat_id);
@@ -1666,6 +1887,16 @@ function appendMessage(msg) {
   const box = document.getElementById('messages-container');
   box.appendChild(buildMessageEl(msg));
   box.scrollTop = box.scrollHeight;
+}
+
+function formatRichText(raw) {
+  let s = raw.replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;');
+  s = s.replace(/`([^`]+)`/g, '<code>$1</code>');
+  s = s.replace(/\*\*([^*]+)\*\*/g, '<strong>$1</strong>');
+  s = s.replace(/\*([^*]+)\*/g, '<em>$1</em>');
+  s = s.replace(/~~([^~]+)~~/g, '<del>$1</del>');
+  s = s.replace(/(https?:\/\/[^\s<]+)/g, '<a href="$1" target="_blank" rel="noopener noreferrer" onclick="event.stopPropagation()">$1</a>');
+  return s;
 }
 
 function buildVoicePlayer(url) {
@@ -1772,36 +2003,76 @@ function buildMessageEl(msg) {
     }
   }
 
-  if (msg.poll_data && Array.isArray(msg.poll_data.options)) {
-    const pollCard = document.createElement('div');
-    pollCard.className = 'poll-card';
-    const qEl = document.createElement('div');
-    qEl.className = 'poll-question';
-    qEl.textContent = '📊 ' + msg.poll_data.question;
-    pollCard.appendChild(qEl);
-    const totalVotes = msg.poll_data.options.reduce((sum, o) => sum + (o.votes?.length || 0), 0);
-    msg.poll_data.options.forEach((opt, idx) => {
-      const votes = opt.votes || [];
-      const pct = totalVotes > 0 ? Math.round((votes.length / totalVotes) * 100) : 0;
-      const isVoted = votes.includes(me.login);
-      const optBtn = document.createElement('div');
-      optBtn.className = 'poll-option' + (isVoted ? ' voted' : '');
-      optBtn.innerHTML = `<div class="poll-bar" style="width:${pct}%"></div><span class="poll-opt-text"></span><span class="poll-opt-pct">${pct}% (${votes.length})</span>`;
-      optBtn.querySelector('.poll-opt-text').textContent = (isVoted ? '✓ ' : '') + opt.text;
-      optBtn.onclick = (e) => { e.stopPropagation(); voteInPoll(msg.id, idx); };
-      pollCard.appendChild(optBtn);
-    });
-    const totalEl = document.createElement('div');
-    totalEl.className = 'poll-total';
-    totalEl.textContent = 'Всего голосов: ' + totalVotes;
-    pollCard.appendChild(totalEl);
-    bubble.appendChild(pollCard);
+  // Интерактивные блоки (Чек-лист, Крестики-нолики или Опрос)
+  if (msg.poll_data) {
+    if (msg.poll_data.type === 'checklist') {
+      const clCard = document.createElement('div');
+      clCard.className = 'cl-card';
+      const titleEl = document.createElement('div');
+      titleEl.className = 'cl-title';
+      titleEl.textContent = '☑️ ' + (msg.poll_data.title || 'Список задач');
+      clCard.appendChild(titleEl);
+      (msg.poll_data.items || []).forEach((it, idx) => {
+        const r = document.createElement('div');
+        r.className = 'cl-row' + (it.done ? ' done' : '');
+        r.textContent = (it.done ? '✅ ' : '⬜ ') + it.text;
+        r.onclick = (e) => { e.stopPropagation(); toggleChecklistItem(msg.id, idx); };
+        clCard.appendChild(r);
+      });
+      bubble.appendChild(clCard);
+    } else if (msg.poll_data.type === 'ttt') {
+      const g = msg.poll_data;
+      const tttCard = document.createElement('div');
+      tttCard.className = 'ttt-card';
+      const stEl = document.createElement('div');
+      stEl.className = 'ttt-status';
+      if (g.winner === 'DRAW') stEl.textContent = '🎮 Крестики-нолики: Ничья!';
+      else if (g.winner) stEl.textContent = '🏆 Победили: ' + g.winner;
+      else stEl.textContent = '🎮 Ход: ' + g.turn;
+      tttCard.appendChild(stEl);
+
+      const grid = document.createElement('div');
+      grid.className = 'ttt-grid';
+      g.board.forEach((cellVal, idx) => {
+        const cell = document.createElement('div');
+        cell.className = 'ttt-cell';
+        cell.textContent = cellVal;
+        cell.onclick = (e) => { e.stopPropagation(); playTttMove(msg.id, idx); };
+        grid.appendChild(cell);
+      });
+      tttCard.appendChild(grid);
+      bubble.appendChild(tttCard);
+    } else if (Array.isArray(msg.poll_data.options)) {
+      const pollCard = document.createElement('div');
+      pollCard.className = 'poll-card';
+      const qEl = document.createElement('div');
+      qEl.className = 'poll-question';
+      qEl.textContent = '📊 ' + msg.poll_data.question;
+      pollCard.appendChild(qEl);
+      const totalVotes = msg.poll_data.options.reduce((sum, o) => sum + (o.votes?.length || 0), 0);
+      msg.poll_data.options.forEach((opt, idx) => {
+        const votes = opt.votes || [];
+        const pct = totalVotes > 0 ? Math.round((votes.length / totalVotes) * 100) : 0;
+        const isVoted = votes.includes(me.login);
+        const optBtn = document.createElement('div');
+        optBtn.className = 'poll-option' + (isVoted ? ' voted' : '');
+        optBtn.innerHTML = `<div class="poll-bar" style="width:${pct}%"></div><span class="poll-opt-text"></span><span class="poll-opt-pct">${pct}% (${votes.length})</span>`;
+        optBtn.querySelector('.poll-opt-text').textContent = (isVoted ? '✓ ' : '') + opt.text;
+        optBtn.onclick = (e) => { e.stopPropagation(); voteInPoll(msg.id, idx); };
+        pollCard.appendChild(optBtn);
+      });
+      const totalEl = document.createElement('div');
+      totalEl.className = 'poll-total';
+      totalEl.textContent = 'Всего голосов: ' + totalVotes;
+      pollCard.appendChild(totalEl);
+      bubble.appendChild(pollCard);
+    }
   }
 
   if (msg.text) {
     const textDiv = document.createElement('div');
     textDiv.className = 'msg-text';
-    textDiv.textContent = msg.text;
+    textDiv.innerHTML = formatRichText(msg.text);
     bubble.appendChild(textDiv);
   }
 
@@ -1814,6 +2085,12 @@ function buildMessageEl(msg) {
     const vid = document.createElement('video');
     vid.src = msg.media_url; vid.className = 'msg-media'; vid.controls = true;
     bubble.appendChild(vid);
+  } else if (msg.media_type === 'videonote') {
+    const vnote = document.createElement('video');
+    vnote.src = msg.media_url; vnote.className = 'msg-video-note';
+    vnote.autoplay = true; vnote.loop = true; vnote.muted = true; vnote.playsInline = true;
+    vnote.onclick = (e) => { e.stopPropagation(); vnote.muted = !vnote.muted; vnote.play(); };
+    bubble.appendChild(vnote);
   } else if (msg.media_type === 'voice') {
     bubble.appendChild(buildVoicePlayer(msg.media_url));
   } else if (msg.media_type === 'file' && msg.media_url) {
