@@ -4,9 +4,8 @@
   <meta charset="UTF-8">
   <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no">
   <title>AVibe — Мессенджер</title>
-  <link rel="icon" href="icon.png">
-  <link rel="stylesheet" href="style.css?v=10">
-  <link rel="manifest" href="manifest.json">
+  <link rel="icon" href="data:image/svg+xml,<svg xmlns='http://w3.org' viewBox='0 0 36 36'><rect x='2' y='2' width='32' height='32' rx='10' fill='%2338bdf8'/><path d='M18 9L11 26H14.5L16 22H20L21.5 26H25L18 9ZM17 19L18 15.5L19 19H17Z' fill='%230f172a'/></svg>">
+  <link rel="stylesheet" href="style.css?v=11">
   <meta name="theme-color" content="#0f172a">
   <script>
     if ('serviceWorker' in navigator) {
@@ -158,16 +157,20 @@
     </div>
   </div>
 
-  <div id="call-modal" class="modal-backdrop hidden" style="z-index: 150;">
+  <div id="call-modal" class="call-floating-window hidden">
     <div class="call-card">
+      <div class="call-top-bar">
+        <span class="call-badge">🔒 AVibe Звонок</span>
+        <button id="minimize-call-btn" class="call-min-btn" title="Свернуть окно звонка">—</button>
+      </div>
       <div class="call-header">
         <div id="call-peer-name" style="font-weight:700; font-size:18px;">Собеседник</div>
-        <div id="call-status-text" style="font-size:13px; color:#38bdf8;">Вызов...</div>
+        <div id="call-status-text" style="font-size:13px; color:#38bdf8; margin-top:2px;">Вызов...</div>
       </div>
-      <div class="call-videos">
+      <div class="call-videos" id="call-videos-box">
         <video id="remote-video" autoplay playsinline class="remote-video"></video>
         <video id="local-video" autoplay playsinline muted class="local-video hidden"></video>
-        <div id="audio-call-avatar" class="avatar-large-fallback" style="width:96px; height:96px; font-size:38px;">📞</div>
+        <div id="audio-call-avatar" class="avatar-large-fallback" style="width:88px; height:88px; font-size:34px;">📞</div>
       </div>
       <div id="incoming-call-controls" class="call-controls hidden">
         <button id="accept-call-btn" class="call-btn accept">📞 Принять</button>
@@ -181,6 +184,12 @@
     </div>
   </div>
 
+  <div id="call-mini-pill" class="call-mini-pill hidden" title="Нажмите, чтобы развернуть звонок">
+    <span class="pulse-dot"></span>
+    <span id="call-mini-text">Звонок активен...</span>
+    <button id="expand-call-btn" class="call-min-btn" style="margin-left:6px;">↗</button>
+  </div>
+
   <div id="profile-modal" class="modal-backdrop hidden">
     <div class="modal-card" style="max-height: 90dvh; overflow-y: auto;">
       <h3>Мой профиль и безопасность</h3>
@@ -192,6 +201,7 @@
       <label class="field-label">Тема оформления</label>
       <select id="theme-select">
         <option value="default">🌌 Тёмная ночь (стандартная)</option>
+        <option value="monochrome">🏁 Чёрно-белая (строгая)</option>
         <option value="emerald">🌲 Изумрудный лес</option>
         <option value="purple">🔮 Фиолетовый неон</option>
         <option value="light">☀️ Светлая тема</option>
@@ -326,7 +336,7 @@
     </div>
   </div>
 
-  <script src="supabase.js?v=10"></script>
-  <script src="app.js?v=10"></script>
+  <script src="supabase.js?v=11"></script>
+  <script src="app.js?v=11"></script>
 </body>
 </html>
