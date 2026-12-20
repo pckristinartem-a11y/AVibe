@@ -246,15 +246,18 @@ function initCallsUI() {
 
 function setupCallMediaUI(isVideo) {
   const localVid = document.getElementById('local-video');
+  const remoteVid = document.getElementById('remote-video');
   const avatarFallback = document.getElementById('audio-call-avatar');
   const toggleCamBtn = document.getElementById('toggle-cam-btn');
   if (isVideo) {
     localVid.srcObject = localStream;
     localVid.classList.remove('hidden');
+    remoteVid.classList.remove('hidden');
     avatarFallback.classList.add('hidden');
     toggleCamBtn.classList.remove('hidden');
   } else {
     localVid.classList.add('hidden');
+    remoteVid.classList.remove('hidden');
     avatarFallback.classList.remove('hidden');
     toggleCamBtn.classList.add('hidden');
   }
