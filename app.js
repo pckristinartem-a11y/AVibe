@@ -1,23 +1,20 @@
 // === ЧАСТЬ 1 ИЗ 3 ===
-const APP_VERSION = 'v4.0';
+const APP_VERSION = 'v4.1';
 const APP_UPDATES = [
+  {
+    version: 'v4.1',
+    date: '20.12.2026',
+    items: [
+      'Отдельное окно «Контакты» (👥) в верхней панели со списком друзей и быстрым добавлением по ID',
+      'Кнопка «Добавить в контакты / В контактах» прямо в профиле собеседника',
+      'Удобный выбор участников галочками из списка контактов при создании группы или канала'
+    ]
+  },
   {
     version: 'v4.0',
     date: '20.12.2026',
     items: [
-      'Видеокружки (⭕): запись круглых видеосообщений прямо с камеры',
-      'Мини-игры в чате: Крестики-нолики (🎮) прямо в сообщении, а также команды /dice (кубик) и /coin (монетка)',
-      'Интерактивные чек-листы (☑️): совместные списки задач с отметками в реальном времени',
-      'Форматирование текста (**жирный**, *курсив*, `код`, ~~зачёркнутый~~) и кликабельные ссылки',
-      'Отложенные сообщения (📅) по дате и времени',
-      'Экспорт переписки в .txt и быстрая очистка истории чата'
-    ]
-  },
-  {
-    version: 'v3.0',
-    date: '20.12.2026',
-    items: [
-      'Демонстрация экрана в звонках, плеер голосовых 1x/1.5x/2x, рисовалка скетчей, обои для чатов, статусы-эмодзи, закреп чатов и исчезающие сообщения'
+      'Видеокружки, крестики-нолики, чек-листы, форматирование текста, отложенные сообщения и экспорт чата'
     ]
   }
 ];
@@ -45,7 +42,7 @@ let replyToMsg = null, forwardMsgData = null;
 let expireSeconds = 0, isScreenSharing = false;
 const unreadCounts = {};
 const lastMessagesMap = {};
-let activeContacts = new Set(), blockedUsers = new Set(), pinnedChats = new Set(), onlineUsers = new Set(), realtimeChannel = null, syncTimer = null;
+let activeContacts = new Set(), savedContacts = new Set(), blockedUsers = new Set(), pinnedChats = new Set(), onlineUsers = new Set(), realtimeChannel = null, syncTimer = null;
 const notifiedMsgIds = new Set();
 let lastCheckTimestamp = Date.now();
 
@@ -92,6 +89,11 @@ function savePinnedChats() {
   localStorage.setItem('avibe_pinned_chats_' + me.login, JSON.stringify(Array.from(pinnedChats)));
 }
 
+function saveContactsBook() {
+  if (!me) return;
+  localStorage.setItem('avibe_book_' + me.login, JSON.stringify(Array.from(savedContacts)));
+}
+
 function requestSystemNotifications() {
   if ('Notification' in window && Notification.permission === 'default') Notification.requestPermission().catch(() => {});
 }
@@ -115,6 +117,7 @@ window.addEventListener('DOMContentLoaded', () => {
   applyWallpaper(localStorage.getItem('avibe_wallpaper') || 'none');
   initUpdatesModal();
   initStoriesUI();
+  initContactsUI();
   initGroupsUI();
   initDmActionsUI();
   initV2FeaturesUI();
@@ -135,6 +138,73 @@ window.addEventListener('DOMContentLoaded', () => {
   }
 });
 
+function initContactsUI() {
+  const modal = document.getElementById('contacts-modal');
+  document.getElementById('open-contacts-btn').onclick = async () => {
+    await loadAllUsers();
+    renderContactsModal();
+    modal.classList.remove('hidden');
+  };
+  document.getElementById('close-contacts-btn').onclick = () => modal.classList.add('hidden');
+
+  document.getElementById('add-contact-by-uid-btn').onclick = async () => {
+    const cleanId = document.getElementById('add-contact-uid-input').value.trim().replace(/^#/, '');
+    if (!cleanId) return;
+    await loadAllUsers();
+    const found = usersList.find(u => u.uid === cleanId && u.login !== me.login);
+    if (!found) return alert('Пользователь с ID #' + cleanId + ' не найден');
+    savedContacts.add(found.login);
+    saveContactsBook();
+    addContactToList(found.login);
+    document.getElementById('add-contact-uid-input').value = '';
+    renderContactsModal();
+    renderChatsList();
+  };
+}
+
+function renderContactsModal() {
+  const list = document.getElementById('contacts-modal-list');
+  if (!list) return;
+  list.innerHTML = '';
+  const contacts = usersList.filter(u => u.login !== me.login && savedContacts.has(u.login));
+  if (!contacts.length) {
+    list.innerHTML = '<div style="text-align:center; color:var(--text-muted); font-size:13px; padding:18px 8px;">У вас пока нет сохранённых контактов. Добавьте друга по 5-значному ID выше или из его профиля.</div>';
+    return;
+  }
+  contacts.forEach(u => {
+    const row = document.createElement('div');
+    row.className = 'contact-book-item';
+    const left = document.createElement('div');
+    left.style.cssText = 'display:flex; align-items:center; gap:10px; min-width:0; flex:1;';
+    const stEmoji = u.status_emoji ? (' ' + u.status_emoji) : '';
+    left.innerHTML = `<div class="avatar-fallback" style="width:36px; height:36px; font-size:15px;">${u.name.charAt(0).toUpperCase()}</div>
+      <div style="min-width:0; flex:1;">
+        <div style="font-weight:700; font-size:14px; white-space:nowrap; overflow:hidden; text-overflow:ellipsis;"></div>
+        <div style="font-size:12px; color:var(--text-muted);">ID: #${u.uid || '-----'} • ${u.online ? 'в сети' : 'не в сети'}</div>
+      </div>`;
+    left.querySelector('div > div').textContent = u.name + stEmoji;
+    left.onclick = () => {
+      document.getElementById('contacts-modal').classList.add('hidden');
+      selectChat(u.login, 'dm');
+    };
+
+    const delBtn = document.createElement('button');
+    delBtn.className = 'pinned-unpin-btn';
+    delBtn.title = 'Убрать из контактов';
+    delBtn.textContent = '✕';
+    delBtn.onclick = (e) => {
+      e.stopPropagation();
+      savedContacts.delete(u.login);
+      saveContactsBook();
+      renderContactsModal();
+    };
+
+    row.appendChild(left);
+    row.appendChild(delBtn);
+    list.appendChild(row);
+  });
+}
+
 function initV4FeaturesUI() {
   const extraBtn = document.getElementById('toggle-extra-btn');
   const extraMenu = document.getElementById('extra-tools-menu');
@@ -142,7 +212,6 @@ function initV4FeaturesUI() {
     extraBtn.onclick = () => extraMenu.classList.toggle('hidden');
   }
 
-  // Видеокружки
   const vnoteBtn = document.getElementById('video-note-btn');
   const vnoteModal = document.getElementById('video-note-modal');
   const vnoteLive = document.getElementById('video-note-live');
@@ -196,7 +265,6 @@ function initV4FeaturesUI() {
     vnoteRecorder.stop();
   };
 
-  // Чек-листы
   const clModal = document.getElementById('checklist-modal');
   document.getElementById('open-checklist-btn').onclick = () => {
     extraMenu.classList.add('hidden');
@@ -217,7 +285,6 @@ function initV4FeaturesUI() {
     if (ok) playSound('send');
   };
 
-  // Крестики-нолики
   document.getElementById('send-ttt-btn').onclick = async () => {
     extraMenu.classList.add('hidden');
     const ok = await createMessage({
@@ -227,7 +294,6 @@ function initV4FeaturesUI() {
     if (ok) playSound('send');
   };
 
-  // Отложенные сообщения
   const schedModal = document.getElementById('schedule-modal');
   document.getElementById('open-schedule-btn').onclick = () => {
     extraMenu.classList.add('hidden');
@@ -255,7 +321,6 @@ function initV4FeaturesUI() {
     alert('Сообщение запланировано на ' + new Date(sendAt).toLocaleString('ru-RU'));
   };
 
-  // Экспорт переписки и очистка истории
   document.getElementById('export-chat-btn').onclick = async () => {
     const chatId = getActiveChatId();
     if (!chatId) return;
@@ -432,6 +497,7 @@ function initSecurityUI() {
     localStorage.removeItem('avibe_user');
     localStorage.removeItem('avibe_pin_' + me.login);
     localStorage.removeItem('avibe_chats_' + me.login);
+    localStorage.removeItem('avibe_book_' + me.login);
     localStorage.removeItem('avibe_blocked_' + me.login);
     localStorage.removeItem('avibe_pinned_chats_' + me.login);
     location.reload();
@@ -788,7 +854,7 @@ function openForwardModal(msg) {
   const targets = [
     { id: me.login, type: 'dm', label: '🔖 Избранное' },
     ...writableGroups.map(g => ({ id: g.id, type: 'group', label: (g.is_channel ? '📢 ' : '👥 ') + g.name })),
-    ...usersList.filter(u => u.login !== me.login && activeContacts.has(u.login) && !blockedUsers.has(u.login)).map(u => ({ id: u.login, type: 'dm', label: '👤 ' + u.name + (u.uid ? ' #' + u.uid : '') }))
+    ...usersList.filter(u => u.login !== me.login && (activeContacts.has(u.login) || savedContacts.has(u.login)) && !blockedUsers.has(u.login)).map(u => ({ id: u.login, type: 'dm', label: '👤 ' + u.name + (u.uid ? ' #' + u.uid : '') }))
   ];
   targets.forEach(t => {
     const item = document.createElement('div');
@@ -821,8 +887,25 @@ function openForwardModal(msg) {
 }
 
 function initDmActionsUI() {
+  const toggleContactBtn = document.getElementById('toggle-contact-btn');
   const blockBtn = document.getElementById('block-user-btn');
   const removeBtn = document.getElementById('remove-friend-btn');
+
+  toggleContactBtn.onclick = () => {
+    if (currentChatType !== 'dm' || !currentTarget || currentTarget === me.login) return;
+    if (savedContacts.has(currentTarget)) {
+      savedContacts.delete(currentTarget);
+      toggleContactBtn.textContent = '➕ Добавить в контакты';
+      toggleContactBtn.className = 'primary-btn';
+    } else {
+      savedContacts.add(currentTarget);
+      addContactToList(currentTarget);
+      toggleContactBtn.textContent = '✅ В контактах';
+      toggleContactBtn.className = 'secondary-btn';
+    }
+    saveContactsBook();
+    renderChatsList();
+  };
 
   blockBtn.onclick = () => {
     if (currentChatType !== 'dm' || !currentTarget || currentTarget === me.login) return;
@@ -849,7 +932,9 @@ function initDmActionsUI() {
     const chatId = getDirectChatId(me.login, targetLogin);
     await sb.from('messages').delete().eq('chat_id', chatId);
     activeContacts.delete(targetLogin);
+    savedContacts.delete(targetLogin);
     pinnedChats.delete(targetLogin);
+    saveContactsBook();
     savePinnedChats();
     localStorage.setItem('avibe_chats_' + me.login, JSON.stringify(Array.from(activeContacts)));
     delete unreadCounts[targetLogin];
@@ -887,9 +972,37 @@ function initUpdatesModal() {
   document.getElementById('close-updates-btn').onclick = () => modal.classList.add('hidden');
 }
 
+function renderGroupContactsPicker() {
+  const picker = document.getElementById('group-contacts-picker');
+  if (!picker) return;
+  picker.innerHTML = '';
+  const candidates = usersList.filter(u => u.login !== me.login && (savedContacts.has(u.login) || activeContacts.has(u.login)) && !blockedUsers.has(u.login));
+  if (!candidates.length) {
+    picker.innerHTML = '<div style="font-size:12px; color:var(--text-muted); text-align:center; padding:8px;">Список контактов пуст — введите ID ниже</div>';
+    return;
+  }
+  candidates.forEach(u => {
+    const label = document.createElement('label');
+    label.className = 'contact-pick-row';
+    const cb = document.createElement('input');
+    cb.type = 'checkbox';
+    cb.value = u.login;
+    cb.className = 'group-pick-cb';
+    const span = document.createElement('span');
+    span.textContent = u.name + (u.uid ? ' (#' + u.uid + ')' : '');
+    label.appendChild(cb);
+    label.appendChild(span);
+    picker.appendChild(label);
+  });
+}
+
 function initGroupsUI() {
   const modal = document.getElementById('create-group-modal');
-  document.getElementById('open-create-group-btn').onclick = () => modal.classList.remove('hidden');
+  document.getElementById('open-create-group-btn').onclick = async () => {
+    await loadAllUsers();
+    renderGroupContactsPicker();
+    modal.classList.remove('hidden');
+  };
   document.getElementById('close-create-group-btn').onclick = () => modal.classList.add('hidden');
 
   document.getElementById('confirm-create-group-btn').onclick = async () => {
@@ -899,6 +1012,11 @@ function initGroupsUI() {
     const rawIds = document.getElementById('group-members-input').value.trim();
     if (!name) return alert('Введите название');
     const memberLogins = [me.login];
+
+    document.querySelectorAll('.group-pick-cb:checked').forEach(cb => {
+      if (cb.value && !memberLogins.includes(cb.value)) memberLogins.push(cb.value);
+    });
+
     if (rawIds) {
       rawIds.split(',').forEach(part => {
         const cleanId = part.trim().replace(/^#/, '');
@@ -1107,13 +1225,14 @@ async function syncContactsFromServer() {
   if (added) localStorage.setItem('avibe_chats_' + me.login, JSON.stringify(Array.from(activeContacts)));
   if (added || updatedMap) renderChatsList();
 }
-// === ЧАСТЬ 3 ИЗ 3 ===
+// === ЧАСТЬ 3А ===
 async function enterApp() {
   document.getElementById('auth-screen').classList.add('hidden');
   document.getElementById('app-screen').classList.remove('hidden');
   requestSystemNotifications();
   lastCheckTimestamp = Date.now();
   activeContacts = new Set(JSON.parse(localStorage.getItem('avibe_chats_' + me.login) || '[]'));
+  savedContacts = new Set(JSON.parse(localStorage.getItem('avibe_book_' + me.login) || '[]'));
   blockedUsers = new Set(JSON.parse(localStorage.getItem('avibe_blocked_' + me.login) || '[]'));
   pinnedChats = new Set(JSON.parse(localStorage.getItem('avibe_pinned_chats_' + me.login) || '[]'));
   updateMyCard();
@@ -1310,7 +1429,7 @@ function setupRealtime() {
       if (status === 'SUBSCRIBED') await realtimeChannel.track({ online_at: new Date().toISOString() });
     });
 }
-
+// === ЧАСТЬ 3Б ===
 function addContactToList(login) {
   if (!login || login === me.login || blockedUsers.has(login)) return;
   activeContacts.add(login);
@@ -1626,6 +1745,7 @@ document.getElementById('chat-header-clickable').onclick = () => {
   const delGrpBtn = document.getElementById('delete-group-btn');
   const leaveGrpBtn = document.getElementById('leave-group-btn');
   const blockBtn = document.getElementById('block-user-btn');
+  const toggleContactBtn = document.getElementById('toggle-contact-btn');
 
   if (currentChatType === 'group') {
     const grp = groupsList.find(g => g.id === currentTarget);
@@ -1652,6 +1772,9 @@ document.getElementById('chat-header-clickable').onclick = () => {
   document.getElementById('view-user-bio').textContent = p.bio || 'Нет описания.';
   if (p.login !== me.login) {
     dmBox.classList.remove('hidden');
+    const inBook = savedContacts.has(p.login);
+    toggleContactBtn.textContent = inBook ? '✅ В контактах' : '➕ Добавить в контакты';
+    toggleContactBtn.className = inBook ? 'secondary-btn' : 'primary-btn';
     blockBtn.textContent = blockedUsers.has(p.login) ? '✅ Разблокировать' : '🚫 Заблокировать';
     blockBtn.style.color = blockedUsers.has(p.login) ? '#22c55e' : '#fbbf24';
   } else dmBox.classList.add('hidden');
@@ -2003,7 +2126,6 @@ function buildMessageEl(msg) {
     }
   }
 
-  // Интерактивные блоки (Чек-лист, Крестики-нолики или Опрос)
   if (msg.poll_data) {
     if (msg.poll_data.type === 'checklist') {
       const clCard = document.createElement('div');
