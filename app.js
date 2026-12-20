@@ -1,21 +1,22 @@
-// === ЧАСТЬ 1 ИЗ 3 ===
+// === ЧАСТЬ 1 ИЗ 2 ===
 const APP_VERSION = 'v2.1';
 const APP_UPDATES = [
   {
     version: 'v2.1',
-    date: '19.12.2026',
+    date: '20.12.2026',
     items: [
       'Каналы (📢): создание каналов, подписка через поиск по названию, посты пишет только создатель',
       'Опросы в группах и каналах (📊): голосование в реальном времени',
-      'Аудио- и видеозвонки в браузере (📞 / 📹) через WebRTC + TURN для мобильного интернета',
-      'Безопасность (🔐): 4-значный PIN-код на вход, смена пароля и удаление аккаунта'
+      'Аудио- и видеозвонки в браузере (📞 / 📹) в отдельном сворачиваемом окне (WebRTC + TURN)',
+      'Безопасность (🔐): 4-значный PIN-код на вход, смена пароля и удаление аккаунта',
+      'Новая строгая чёрно-белая тема оформления'
     ]
   },
   {
     version: 'v2.0',
     date: '19.12.2026',
     items: [
-      'Ответы на сообщения, пересылка, закрепление, галочки прочтения ✓/✓✓, 4 темы оформления, поиск по чату, эмодзи и файлы'
+      'Ответы на сообщения, пересылка, закрепление, галочки прочтения ✓/✓✓, темы оформления, поиск по чату, эмодзи и файлы'
     ]
   }
 ];
@@ -65,7 +66,7 @@ const EMOJI_LIST = [
 ];
 
 function applyTheme(themeName) {
-  document.body.classList.remove('theme-emerald', 'theme-purple', 'theme-light');
+  document.body.classList.remove('theme-emerald', 'theme-purple', 'theme-light', 'theme-monochrome');
   if (themeName && themeName !== 'default') document.body.classList.add('theme-' + themeName);
   localStorage.setItem('avibe_theme', themeName || 'default');
 }
@@ -82,7 +83,7 @@ function requestSystemNotifications() {
 function showSystemNotification(title, body, targetId, chatType) {
   if (!('Notification' in window) || Notification.permission !== 'granted') return;
   try {
-    const n = new Notification(title, { body: body || 'Новое сообщение', icon: 'icon.png', tag: 'avibe-' + targetId });
+    const n = new Notification(title, { body: body || 'Новое сообщение', tag: 'avibe-' + targetId });
     n.onclick = () => { window.focus(); if (targetId) selectChat(targetId, chatType || 'dm'); n.close(); };
   } catch (e) {}
 }
@@ -118,75 +119,54 @@ window.addEventListener('DOMContentLoaded', () => {
 function showPinLockScreen(expectedPin) {
   const lockScreen = document.getElementById('pin-lock-screen');
   const pinInput = document.getElementById('pin-unlock-input');
-  const pinBtn = document.getElementById('pin-unlock-btn');
   const pinErr = document.getElementById('pin-unlock-error');
-  const forgotBtn = document.getElementById('pin-forgot-btn');
-
   document.getElementById('auth-screen').classList.add('hidden');
   lockScreen.classList.remove('hidden');
   pinInput.value = '';
   pinErr.textContent = '';
 
   const tryUnlock = () => {
-    if (pinInput.value.trim() === expectedPin) {
-      lockScreen.classList.add('hidden');
-      enterApp();
-    } else {
-      pinErr.textContent = 'Неверный PIN-код';
-      pinInput.value = '';
-    }
+    if (pinInput.value.trim() === expectedPin) { lockScreen.classList.add('hidden'); enterApp(); }
+    else { pinErr.textContent = 'Неверный PIN-код'; pinInput.value = ''; }
   };
-  pinBtn.onclick = tryUnlock;
+  document.getElementById('pin-unlock-btn').onclick = tryUnlock;
   pinInput.onkeydown = (e) => { if (e.key === 'Enter') tryUnlock(); };
-  forgotBtn.onclick = () => { localStorage.removeItem('avibe_user'); location.reload(); };
+  document.getElementById('pin-forgot-btn').onclick = () => { localStorage.removeItem('avibe_user'); location.reload(); };
 }
 
 function initSecurityUI() {
-  const delAccBtn = document.getElementById('delete-account-btn');
-  if (delAccBtn) {
-    delAccBtn.onclick = async () => {
-      if (!me) return;
-      if (!confirm('Удалить аккаунт «' + me.name + '» навсегда?')) return;
-      const checkLogin = prompt('Введите ваш логин (' + me.login + ') для подтверждения:');
-      if (!checkLogin || checkLogin.trim().toLowerCase() !== me.login) return alert('Логин не совпал.');
-      await sb.from('stories').delete().eq('author', me.login);
-      await sb.from('messages').delete().eq('sender', me.login);
-      const { error } = await sb.from('users').delete().eq('login', me.login);
-      if (error) return alert('Ошибка: ' + error.message);
-      localStorage.removeItem('avibe_user');
-      localStorage.removeItem('avibe_pin_' + me.login);
-      localStorage.removeItem('avibe_chats_' + me.login);
-      localStorage.removeItem('avibe_blocked_' + me.login);
-      location.reload();
-    };
-  }
+  document.getElementById('delete-account-btn').onclick = async () => {
+    if (!me || !confirm('Удалить аккаунт «' + me.name + '» навсегда?')) return;
+    const checkLogin = prompt('Введите ваш логин (' + me.login + ') для подтверждения:');
+    if (!checkLogin || checkLogin.trim().toLowerCase() !== me.login) return alert('Логин не совпал.');
+    await sb.from('stories').delete().eq('author', me.login);
+    await sb.from('messages').delete().eq('sender', me.login);
+    const { error } = await sb.from('users').delete().eq('login', me.login);
+    if (error) return alert('Ошибка: ' + error.message);
+    localStorage.removeItem('avibe_user');
+    localStorage.removeItem('avibe_pin_' + me.login);
+    localStorage.removeItem('avibe_chats_' + me.login);
+    localStorage.removeItem('avibe_blocked_' + me.login);
+    location.reload();
+  };
 }
 
 function initPollsUI() {
-  const openBtn = document.getElementById('open-poll-btn');
   const modal = document.getElementById('poll-modal');
-  const closeBtn = document.getElementById('close-poll-btn');
-  const confirmBtn = document.getElementById('confirm-create-poll-btn');
-
-  if (openBtn) {
-    openBtn.onclick = () => {
-      document.getElementById('poll-question-input').value = '';
-      document.querySelectorAll('.poll-opt-input').forEach(i => i.value = '');
-      modal.classList.remove('hidden');
-    };
-  }
-  if (closeBtn) closeBtn.onclick = () => modal.classList.add('hidden');
-  if (confirmBtn) {
-    confirmBtn.onclick = async () => {
-      const question = document.getElementById('poll-question-input').value.trim();
-      const opts = Array.from(document.querySelectorAll('.poll-opt-input')).map(i => i.value.trim()).filter(Boolean);
-      if (!question) return alert('Введите вопрос опроса');
-      if (opts.length < 2) return alert('Минимум 2 варианта ответа');
-      modal.classList.add('hidden');
-      const ok = await createMessage({ text: '', pollData: { question, options: opts.map(text => ({ text, votes: [] })) } });
-      if (ok) playSound('send');
-    };
-  }
+  document.getElementById('open-poll-btn').onclick = () => {
+    document.getElementById('poll-question-input').value = '';
+    document.querySelectorAll('.poll-opt-input').forEach(i => i.value = '');
+    modal.classList.remove('hidden');
+  };
+  document.getElementById('close-poll-btn').onclick = () => modal.classList.add('hidden');
+  document.getElementById('confirm-create-poll-btn').onclick = async () => {
+    const question = document.getElementById('poll-question-input').value.trim();
+    const opts = Array.from(document.querySelectorAll('.poll-opt-input')).map(i => i.value.trim()).filter(Boolean);
+    if (!question) return alert('Введите вопрос опроса');
+    if (opts.length < 2) return alert('Минимум 2 варианта ответа');
+    modal.classList.add('hidden');
+    if (await createMessage({ text: '', pollData: { question, options: opts.map(text => ({ text, votes: [] })) } })) playSound('send');
+  };
 }
 
 window.voteInPoll = async (msgId, optIndex) => {
@@ -200,8 +180,7 @@ window.voteInPoll = async (msgId, optIndex) => {
   const { error } = await sb.from('messages').update({ poll_data: poll }).eq('id', msgId);
   if (!error) {
     data.poll_data = poll;
-    const el = document.getElementById('msg-' + msgId);
-    if (el) el.replaceWith(buildMessageEl(data));
+    document.getElementById('msg-' + msgId)?.replaceWith(buildMessageEl(data));
   }
 };
 
@@ -210,6 +189,20 @@ function initCallsUI() {
   document.getElementById('video-call-btn').onclick = () => startCall(true);
   document.getElementById('reject-call-btn').onclick = () => endCall(true);
   document.getElementById('hangup-call-btn').onclick = () => endCall(true);
+
+  const minBtn = document.getElementById('minimize-call-btn');
+  const miniPill = document.getElementById('call-mini-pill');
+  if (minBtn && miniPill) {
+    minBtn.onclick = () => {
+      document.getElementById('call-modal').classList.add('hidden');
+      document.getElementById('call-mini-text').textContent = '📞 ' + document.getElementById('call-peer-name').textContent;
+      miniPill.classList.remove('hidden');
+    };
+    miniPill.onclick = () => {
+      miniPill.classList.add('hidden');
+      document.getElementById('call-modal').classList.remove('hidden');
+    };
+  }
 
   document.getElementById('accept-call-btn').onclick = async () => {
     if (!pendingOffer || !activeCallPeer) return;
@@ -309,6 +302,7 @@ async function startCall(isVideo) {
   document.getElementById('call-status-text').textContent = isVideo ? 'Видеовызов...' : 'Аудиовызов...';
   document.getElementById('incoming-call-controls').classList.add('hidden');
   document.getElementById('active-call-controls').classList.remove('hidden');
+  document.getElementById('call-mini-pill').classList.add('hidden');
   document.getElementById('call-modal').classList.remove('hidden');
   try {
     localStream = await navigator.mediaDevices.getUserMedia({
@@ -337,17 +331,15 @@ function endCall(notifyPeer) {
   document.getElementById('toggle-mic-btn')?.classList.remove('muted');
   document.getElementById('toggle-cam-btn')?.classList.remove('muted');
   document.getElementById('call-modal')?.classList.add('hidden');
+  document.getElementById('call-mini-pill')?.classList.add('hidden');
   activeCallPeer = null;
   pendingOffer = null;
   iceCandidatesQueue = [];
 }
-// === ЧАСТЬ 2 ИЗ 3 ===
+
 function initV2FeaturesUI() {
   document.getElementById('cancel-reply-btn').onclick = clearReplyState;
-  document.getElementById('close-forward-btn').onclick = () => {
-    forwardMsgData = null;
-    document.getElementById('forward-modal').classList.add('hidden');
-  };
+  document.getElementById('close-forward-btn').onclick = () => { forwardMsgData = null; document.getElementById('forward-modal').classList.add('hidden'); };
 
   document.getElementById('unpin-btn').onclick = async (e) => {
     e.stopPropagation();
@@ -356,9 +348,7 @@ function initV2FeaturesUI() {
     if (currentChatType === 'group') {
       await sb.from('groups').update({ pinned_msg: null }).eq('id', chatId);
       await loadGroups();
-    } else {
-      localStorage.removeItem('avibe_pin_' + me.login + '_' + chatId);
-    }
+    } else localStorage.removeItem('avibe_pin_' + me.login + '_' + chatId);
     renderPinnedBar();
   };
 
@@ -370,19 +360,14 @@ function initV2FeaturesUI() {
   const toggleSearchBtn = document.getElementById('toggle-chat-search-btn');
   const searchBar = document.getElementById('chat-search-bar');
   const searchInput = document.getElementById('chat-search-input');
-  const closeSearchBtn = document.getElementById('close-chat-search-btn');
   const searchCount = document.getElementById('chat-search-count');
 
   toggleSearchBtn.onclick = () => {
     searchBar.classList.toggle('hidden');
     if (!searchBar.classList.contains('hidden')) searchInput.focus();
-    else {
-      searchInput.value = '';
-      searchCount.textContent = '';
-      document.querySelectorAll('.msg-row.search-match').forEach(el => el.classList.remove('search-match'));
-    }
+    else { searchInput.value = ''; searchCount.textContent = ''; document.querySelectorAll('.msg-row.search-match').forEach(el => el.classList.remove('search-match')); }
   };
-  closeSearchBtn.onclick = () => {
+  document.getElementById('close-chat-search-btn').onclick = () => {
     searchBar.classList.add('hidden');
     searchInput.value = '';
     searchCount.textContent = '';
@@ -395,30 +380,23 @@ function initV2FeaturesUI() {
       const txt = row.querySelector('.msg-text')?.textContent.toLowerCase() || '';
       const fileTxt = row.querySelector('.msg-file-name')?.textContent.toLowerCase() || '';
       const pollTxt = row.querySelector('.poll-question')?.textContent.toLowerCase() || '';
-      if (q && (txt.includes(q) || fileTxt.includes(q) || pollTxt.includes(q))) {
-        row.classList.add('search-match');
-        matches.push(row);
-      } else {
-        row.classList.remove('search-match');
-      }
+      if (q && (txt.includes(q) || fileTxt.includes(q) || pollTxt.includes(q))) { row.classList.add('search-match'); matches.push(row); }
+      else row.classList.remove('search-match');
     });
     searchCount.textContent = !q ? '' : (matches.length ? ('Найдено: ' + matches.length) : 'Не найдено');
     if (matches.length) matches[matches.length - 1].scrollIntoView({ behavior: 'smooth', block: 'center' });
   };
 
-  const emojiBtn = document.getElementById('emoji-btn');
   const emojiPicker = document.getElementById('emoji-picker');
   const msgIn = document.getElementById('msg-input');
   emojiPicker.innerHTML = '';
   EMOJI_LIST.forEach(em => {
     const b = document.createElement('button');
-    b.type = 'button';
-    b.className = 'emoji-item';
-    b.textContent = em;
+    b.type = 'button'; b.className = 'emoji-item'; b.textContent = em;
     b.onclick = () => { msgIn.value += em; msgIn.focus(); };
     emojiPicker.appendChild(b);
   });
-  emojiBtn.onclick = () => emojiPicker.classList.toggle('hidden');
+  document.getElementById('emoji-btn').onclick = () => emojiPicker.classList.toggle('hidden');
 
   const lightboxModal = document.getElementById('lightbox-modal');
   document.getElementById('close-lightbox-btn').onclick = () => lightboxModal.classList.add('hidden');
@@ -458,25 +436,15 @@ function scrollToMessage(msgId) {
 
 function getPinnedMessage(chatId) {
   if (!chatId) return null;
-  if (currentChatType === 'group') {
-    const grp = groupsList.find(g => g.id === chatId);
-    return grp ? grp.pinned_msg : null;
-  }
-  try {
-    const raw = localStorage.getItem('avibe_pin_' + me.login + '_' + chatId);
-    return raw ? JSON.parse(raw) : null;
-  } catch (e) { return null; }
+  if (currentChatType === 'group') return groupsList.find(g => g.id === chatId)?.pinned_msg || null;
+  try { const raw = localStorage.getItem('avibe_pin_' + me.login + '_' + chatId); return raw ? JSON.parse(raw) : null; } catch (e) { return null; }
 }
 
 function renderPinnedBar() {
   const bar = document.getElementById('pinned-bar');
   const pin = getPinnedMessage(getActiveChatId());
-  if (pin && pin.text) {
-    document.getElementById('pinned-bar-text').textContent = pin.text;
-    bar.classList.remove('hidden');
-  } else {
-    bar.classList.add('hidden');
-  }
+  if (pin && pin.text) { document.getElementById('pinned-bar-text').textContent = pin.text; bar.classList.remove('hidden'); }
+  else bar.classList.add('hidden');
 }
 
 async function pinMessage(msg) {
@@ -484,12 +452,8 @@ async function pinMessage(msg) {
   if (!chatId) return;
   const label = msg.poll_data ? ('📊 ' + msg.poll_data.question) : (msg.text || (msg.media_type === 'voice' ? '🎤 Голосовое' : (msg.file_name || '📎 Медиафайл')));
   const pinPayload = { id: msg.id, text: label };
-  if (currentChatType === 'group') {
-    await sb.from('groups').update({ pinned_msg: pinPayload }).eq('id', chatId);
-    await loadGroups();
-  } else {
-    localStorage.setItem('avibe_pin_' + me.login + '_' + chatId, JSON.stringify(pinPayload));
-  }
+  if (currentChatType === 'group') { await sb.from('groups').update({ pinned_msg: pinPayload }).eq('id', chatId); await loadGroups(); }
+  else localStorage.setItem('avibe_pin_' + me.login + '_' + chatId, JSON.stringify(pinPayload));
   renderPinnedBar();
 }
 
@@ -498,24 +462,18 @@ function openForwardModal(msg) {
   const list = document.getElementById('forward-list');
   const modal = document.getElementById('forward-modal');
   list.innerHTML = '';
-
   const writableGroups = groupsList.filter(g => !g.is_channel || g.owner === me.login);
   const targets = [
     { id: me.login, type: 'dm', label: '🔖 Избранное' },
     ...writableGroups.map(g => ({ id: g.id, type: 'group', label: (g.is_channel ? '📢 ' : '👥 ') + g.name })),
-    ...usersList
-      .filter(u => u.login !== me.login && activeContacts.has(u.login) && !blockedUsers.has(u.login))
-      .map(u => ({ id: u.login, type: 'dm', label: '👤 ' + u.name + (u.uid ? ' #' + u.uid : '') }))
+    ...usersList.filter(u => u.login !== me.login && activeContacts.has(u.login) && !blockedUsers.has(u.login)).map(u => ({ id: u.login, type: 'dm', label: '👤 ' + u.name + (u.uid ? ' #' + u.uid : '') }))
   ];
-
   targets.forEach(t => {
     const item = document.createElement('div');
-    item.className = 'forward-item';
-    item.textContent = t.label;
+    item.className = 'forward-item'; item.textContent = t.label;
     item.onclick = async () => {
       const targetChatId = t.type === 'group' ? t.id : getDirectChatId(me.login, t.id);
       const origAuthor = usersList.find(u => u.login === forwardMsgData.sender);
-      const origName = origAuthor ? origAuthor.name : forwardMsgData.sender;
       const newMsg = {
         id: Date.now().toString(36) + Math.random().toString(36).slice(2, 7),
         chat_id: targetChatId,
@@ -525,11 +483,8 @@ function openForwardModal(msg) {
         media_type: forwardMsgData.media_type || '',
         file_name: forwardMsgData.file_name || '',
         poll_data: forwardMsgData.poll_data || null,
-        forwarded_from: forwardMsgData.forwarded_from || origName,
-        is_read: false,
-        edited: false,
-        reactions: {},
-        created_at: Date.now()
+        forwarded_from: forwardMsgData.forwarded_from || (origAuthor ? origAuthor.name : forwardMsgData.sender),
+        is_read: false, edited: false, reactions: {}, created_at: Date.now()
       };
       const { error } = await sb.from('messages').insert([newMsg]);
       modal.classList.add('hidden');
@@ -542,7 +497,7 @@ function openForwardModal(msg) {
   });
   modal.classList.remove('hidden');
 }
-
+// === ЧАСТЬ 2А ===
 function initDmActionsUI() {
   const blockBtn = document.getElementById('block-user-btn');
   const removeBtn = document.getElementById('remove-friend-btn');
@@ -600,11 +555,7 @@ function initUpdatesModal() {
     wrap.appendChild(title);
     const ul = document.createElement('ul');
     ul.style.cssText = 'margin: 0; padding-left: 18px; color: var(--text-main);';
-    u.items.forEach(text => {
-      const li = document.createElement('li');
-      li.textContent = text;
-      ul.appendChild(li);
-    });
+    u.items.forEach(text => { const li = document.createElement('li'); li.textContent = text; ul.appendChild(li); });
     wrap.appendChild(ul);
     listEl.appendChild(wrap);
   });
@@ -633,15 +584,10 @@ function initGroupsUI() {
     }
     const group = {
       id: 'grp_' + Date.now().toString(36) + Math.random().toString(36).slice(2, 5),
-      name,
-      description,
-      is_channel: isChannel,
-      owner: me.login,
-      members: memberLogins,
-      created_at: Date.now()
+      name, description, is_channel: isChannel, owner: me.login, members: memberLogins, created_at: Date.now()
     };
     const { error } = await sb.from('groups').insert([group]);
-    if (error) return alert('Ошибка создания: ' + error.message);
+    if (error) return alert('Ошибка: ' + error.message);
     document.getElementById('group-name-input').value = '';
     document.getElementById('group-desc-input').value = '';
     document.getElementById('group-members-input').value = '';
@@ -711,24 +657,12 @@ function initStoriesUI() {
     const file = e.target.files[0];
     if (!file) return;
     const url = await uploadFile(file);
-    if (url) {
-      pendingStoryImg = url;
-      const prev = document.getElementById('story-preview-img');
-      prev.src = url;
-      prev.classList.remove('hidden');
-    }
+    if (url) { pendingStoryImg = url; const prev = document.getElementById('story-preview-img'); prev.src = url; prev.classList.remove('hidden'); }
   };
   document.getElementById('publish-story-btn').onclick = async () => {
     const text = document.getElementById('story-text-input').value.trim();
     if (!text && !pendingStoryImg) return alert('Добавьте текст или фото');
-    const story = {
-      id: Date.now().toString(36) + Math.random().toString(36).slice(2, 6),
-      author: me.login,
-      text,
-      media_url: pendingStoryImg,
-      bg_color: selectedStoryBg,
-      created_at: Date.now()
-    };
+    const story = { id: Date.now().toString(36) + Math.random().toString(36).slice(2, 6), author: me.login, text, media_url: pendingStoryImg, bg_color: selectedStoryBg, created_at: Date.now() };
     const { error } = await sb.from('stories').insert([story]);
     if (error) return alert('Ошибка: ' + error.message);
     document.getElementById('add-story-modal').classList.add('hidden');
@@ -744,9 +678,7 @@ function initStoriesUI() {
 async function loadStories() {
   const dayAgo = Date.now() - 24 * 60 * 60 * 1000;
   const { data, error } = await sb.from('stories').select('*').gte('created_at', dayAgo).order('created_at', { ascending: false });
-  if (error) return;
-  storiesList = data || [];
-  renderStoriesBar();
+  if (!error) { storiesList = data || []; renderStoriesBar(); }
 }
 
 function renderStoriesBar() {
@@ -770,13 +702,8 @@ function renderStoriesBar() {
     ring.className = 'story-ring';
     const inner = document.createElement('div');
     inner.className = 'story-ring-inner';
-    if (u.avatar) {
-      const img = document.createElement('img');
-      img.src = u.avatar;
-      inner.appendChild(img);
-    } else {
-      inner.textContent = u.name.charAt(0).toUpperCase();
-    }
+    if (u.avatar) { const img = document.createElement('img'); img.src = u.avatar; inner.appendChild(img); }
+    else inner.textContent = u.name.charAt(0).toUpperCase();
     ring.appendChild(inner);
     const label = document.createElement('div');
     label.className = 'story-name';
@@ -801,11 +728,7 @@ function openStoryViewer(story) {
   const delBtn = document.getElementById('delete-story-btn');
   if (story.author === me.login) {
     delBtn.classList.remove('hidden');
-    delBtn.onclick = async () => {
-      await sb.from('stories').delete().eq('id', story.id);
-      modal.classList.add('hidden');
-      await loadStories();
-    };
+    delBtn.onclick = async () => { await sb.from('stories').delete().eq('id', story.id); modal.classList.add('hidden'); await loadStories(); };
   } else delBtn.classList.add('hidden');
   modal.classList.remove('hidden');
 }
@@ -832,12 +755,8 @@ function formatShortTime(ts) {
 
 async function syncContactsFromServer() {
   if (!me) return;
-  const { data, error } = await sb.from('messages')
-    .select('chat_id, sender, text, media_type, file_name, poll_data, created_at')
-    .order('created_at', { ascending: false })
-    .limit(400);
+  const { data, error } = await sb.from('messages').select('chat_id, sender, text, media_type, file_name, poll_data, created_at').order('created_at', { ascending: false }).limit(400);
   if (error || !data) return;
-
   let added = false, updatedMap = false;
   data.forEach(row => {
     if (!row.chat_id) return;
@@ -845,35 +764,24 @@ async function syncContactsFromServer() {
       const parts = row.chat_id.split(':');
       if (parts.length === 3 && (parts[1] === me.login || parts[2] === me.login)) {
         const other = parts[1] === me.login ? parts[2] : parts[1];
-        if (!lastMessagesMap[row.chat_id] || row.created_at > lastMessagesMap[row.chat_id].created_at) {
-          lastMessagesMap[row.chat_id] = row;
-          updatedMap = true;
-        }
-        if (other && other !== me.login && !blockedUsers.has(other) && !activeContacts.has(other)) {
-          activeContacts.add(other);
-          added = true;
-        }
+        if (!lastMessagesMap[row.chat_id] || row.created_at > lastMessagesMap[row.chat_id].created_at) { lastMessagesMap[row.chat_id] = row; updatedMap = true; }
+        if (other && other !== me.login && !blockedUsers.has(other) && !activeContacts.has(other)) { activeContacts.add(other); added = true; }
       }
     } else if (row.chat_id.startsWith('grp_')) {
-      if (!lastMessagesMap[row.chat_id] || row.created_at > lastMessagesMap[row.chat_id].created_at) {
-        lastMessagesMap[row.chat_id] = row;
-        updatedMap = true;
-      }
+      if (!lastMessagesMap[row.chat_id] || row.created_at > lastMessagesMap[row.chat_id].created_at) { lastMessagesMap[row.chat_id] = row; updatedMap = true; }
     }
   });
   if (added) localStorage.setItem('avibe_chats_' + me.login, JSON.stringify(Array.from(activeContacts)));
   if (added || updatedMap) renderChatsList();
 }
-// === ЧАСТЬ 3 ИЗ 3 ===
+
 async function enterApp() {
   document.getElementById('auth-screen').classList.add('hidden');
   document.getElementById('app-screen').classList.remove('hidden');
   requestSystemNotifications();
   lastCheckTimestamp = Date.now();
-  const savedRaw = localStorage.getItem('avibe_chats_' + me.login);
-  activeContacts = new Set(savedRaw ? JSON.parse(savedRaw) : []);
-  const blockedRaw = localStorage.getItem('avibe_blocked_' + me.login);
-  blockedUsers = new Set(blockedRaw ? JSON.parse(blockedRaw) : []);
+  activeContacts = new Set(JSON.parse(localStorage.getItem('avibe_chats_' + me.login) || '[]'));
+  blockedUsers = new Set(JSON.parse(localStorage.getItem('avibe_blocked_' + me.login) || '[]'));
   updateMyCard();
   renderChatsList();
   await loadAllUsers();
@@ -902,10 +810,7 @@ function startFallbackSync() {
     await loadGroups();
     const { data: recentMsgs } = await sb.from('messages').select('*').gt('created_at', lastCheckTimestamp).order('created_at', { ascending: true });
     if (recentMsgs && recentMsgs.length) {
-      recentMsgs.forEach(m => {
-        if (m.created_at > lastCheckTimestamp) lastCheckTimestamp = m.created_at;
-        handleIncomingMessage(m);
-      });
+      recentMsgs.forEach(m => { if (m.created_at > lastCheckTimestamp) lastCheckTimestamp = m.created_at; handleIncomingMessage(m); });
     }
     const chatId = getActiveChatId();
     if (chatId) {
@@ -935,24 +840,14 @@ function startFallbackSync() {
 
 async function loadAllUsers() {
   let { data, error } = await sb.from('users').select('login, name, bio, avatar, uid');
-  if (error) {
-    const fb = await sb.from('users').select('login, name, bio, avatar');
-    data = fb.data; error = fb.error;
-  }
-  if (error && switchToProxy()) {
-    const retry = await sb.from('users').select('login, name, bio, avatar, uid');
-    data = retry.data; error = retry.error;
-  }
+  if (error) { const fb = await sb.from('users').select('login, name, bio, avatar'); data = fb.data; error = fb.error; }
+  if (error && switchToProxy()) { const retry = await sb.from('users').select('login, name, bio, avatar, uid'); data = retry.data; error = retry.error; }
   if (error || !data) return;
   const allUids = data.map(u => u.uid).filter(Boolean);
   usersList = data.map(u => ({ ...u, online: onlineUsers.has(u.login) || u.login === me.login }));
   const updatedMe = usersList.find(u => u.login === me.login);
   if (updatedMe) {
-    if (!updatedMe.uid) {
-      const newUid = generateFiveDigitId(allUids);
-      updatedMe.uid = newUid;
-      await sb.from('users').update({ uid: newUid }).eq('login', me.login);
-    }
+    if (!updatedMe.uid) { updatedMe.uid = generateFiveDigitId(allUids); await sb.from('users').update({ uid: updatedMe.uid }).eq('login', me.login); }
     me = { ...me, ...updatedMe };
     localStorage.setItem('avibe_user', JSON.stringify(me));
     updateMyCard();
@@ -968,8 +863,8 @@ function setupRealtime() {
   realtimeChannel
     .on('postgres_changes', { event: '*', schema: 'public', table: 'messages' }, (p) => {
       if (p.eventType === 'INSERT') handleIncomingMessage(p.new);
-      if (p.eventType === 'UPDATE') { const el = document.getElementById('msg-' + p.new.id); if (el) el.replaceWith(buildMessageEl(p.new)); }
-      if (p.eventType === 'DELETE') { const el = document.getElementById('msg-' + p.old.id); if (el) el.remove(); }
+      if (p.eventType === 'UPDATE') document.getElementById('msg-' + p.new.id)?.replaceWith(buildMessageEl(p.new));
+      if (p.eventType === 'DELETE') document.getElementById('msg-' + p.old.id)?.remove();
     })
     .on('postgres_changes', { event: '*', schema: 'public', table: 'users' }, loadAllUsers)
     .on('postgres_changes', { event: '*', schema: 'public', table: 'groups' }, loadGroups)
@@ -978,10 +873,8 @@ function setupRealtime() {
       if (blockedUsers.has(payload.from)) return;
       if (currentChatType === 'dm' && currentTarget === payload.from && payload.target === me.login && payload.from !== me.login) {
         const st = document.getElementById('chat-status');
-        if (payload.isTyping) {
-          const u = usersList.find(x => x.login === payload.from);
-          st.textContent = (u ? u.name : payload.from) + ' печатает...';
-        } else updateChatHeader();
+        if (payload.isTyping) { const u = usersList.find(x => x.login === payload.from); st.textContent = (u ? u.name : payload.from) + ' печатает...'; }
+        else updateChatHeader();
       }
     })
     .on('broadcast', { event: 'call-offer' }, ({ payload }) => {
@@ -998,6 +891,7 @@ function setupRealtime() {
       document.getElementById('active-call-controls').classList.add('hidden');
       document.getElementById('local-video').classList.add('hidden');
       document.getElementById('audio-call-avatar').classList.remove('hidden');
+      document.getElementById('call-mini-pill').classList.add('hidden');
       document.getElementById('call-modal').classList.remove('hidden');
       playSound('receive');
     })
@@ -1013,13 +907,10 @@ function setupRealtime() {
       if (payload.target !== me.login || payload.from !== activeCallPeer) return;
       if (peerConnection && peerConnection.remoteDescription) {
         try { await peerConnection.addIceCandidate(new RTCIceCandidate(payload.candidate)); } catch (e) {}
-      } else {
-        iceCandidatesQueue.push(payload.candidate);
-      }
+      } else iceCandidatesQueue.push(payload.candidate);
     })
     .on('broadcast', { event: 'call-end' }, ({ payload }) => {
-      if (payload.target !== me.login || payload.from !== activeCallPeer) return;
-      endCall(false);
+      if (payload.target === me.login && payload.from === activeCallPeer) endCall(false);
     })
     .on('presence', { event: 'sync' }, () => {
       onlineUsers = new Set(Object.keys(realtimeChannel.presenceState()));
@@ -1031,7 +922,7 @@ function setupRealtime() {
       if (status === 'SUBSCRIBED') await realtimeChannel.track({ online_at: new Date().toISOString() });
     });
 }
-
+// === ЧАСТЬ 2Б ===
 function addContactToList(login) {
   if (!login || login === me.login || blockedUsers.has(login)) return;
   activeContacts.add(login);
@@ -1747,7 +1638,7 @@ window.toggleReaction = async (id, emoji) => {
     if (!reactions[emoji].length) delete reactions[emoji];
   } else reactions[emoji] = [...list, me.login];
   const { error } = await sb.from('messages').update({ reactions }).eq('id', id);
-  if (!error) { data.reactions = reactions; const el = document.getElementById('msg-' + id); if (el) el.replaceWith(buildMessageEl(data)); }
+  if (!error) { data.reactions = reactions; document.getElementById('msg-' + id)?.replaceWith(buildMessageEl(data)); }
 };
 
 window.deleteMessage = async (id) => {
