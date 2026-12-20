@@ -612,3 +612,42 @@ input:focus, textarea:focus, select:focus { border-color: #38bdf8; }
   .mobile-hidden { display: none !important; }
   .mobile-back-btn { display: inline-flex; align-items: center; justify-content: center; background: var(--bg-card); border: none; color: var(--text-main); width: 34px; height: 34px; border-radius: 10px; font-size: 18px; cursor: pointer; }
 }
+/* Список выбора контактов и окно контактов */
+.contacts-picker-list {
+  max-height: 150px;
+  overflow-y: auto;
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+  background: var(--bg-main);
+  border: 1px solid var(--border);
+  border-radius: 12px;
+  padding: 8px;
+}
+.contact-pick-row {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  padding: 6px 8px;
+  border-radius: 8px;
+  cursor: pointer;
+  font-size: 14px;
+}
+.contact-pick-row:hover { background: var(--bg-hover); }
+.contact-pick-row input[type="checkbox"] {
+  width: 17px;
+  height: 17px;
+  accent-color: #38bdf8;
+  cursor: pointer;
+}
+.contact-book-item {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  padding: 9px 12px;
+  background: var(--bg-card);
+  border-radius: 12px;
+  cursor: pointer;
+}
+.contact-book-item:hover { background: var(--bg-hover); }
