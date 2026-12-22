@@ -1,12 +1,12 @@
-// === БЛОК 1 ИЗ 4 ===
+// === НАЧАЛО ФАЙЛА (ЧАСТЬ 1 ИЗ 3) ===
 const APP_VERSION = 'v4.2';
 const APP_UPDATES = [
   {
     version: 'v4.2',
-    date: '20.12.2026',
+    date: '22.12.2026',
     items: [
       'Переключение камеры (🔄) прямо во время записи видеокружка (фронтальная ↔ основная)',
-      'Открытие любого видеокружка на полный экран по кнопке ⛶ со звуком и кнопкой скачивания'
+      'Открытие любого видеокружка на полный экран по кнопке ⛶ со звуком и скачиванием'
     ]
   },
   {
@@ -35,7 +35,7 @@ function switchToProxy() {
 let me = null, usersList = [], groupsList = [], allCommunities = [], storiesList = [];
 let currentTarget = null, currentChatType = 'dm', typingTimer = null;
 let mediaRecorder = null, audioChunks = [], pendingAvatarUrl = '';
-let vnoteRecorder = null, vnoteChunks = [], vnoteStream = null, vnoteTimerInt = null, vnoteDrawRaf = null, vnoteFacing = 'user';
+let vnoteRecorder = null, vnoteChunks = [], vnoteStream = null, vnoteTimerInt = null, vnoteFacing = 'user';
 let pendingStoryImg = '', selectedStoryBg = 'linear-gradient(135deg, #2563eb, #7c3aed)';
 let replyToMsg = null, forwardMsgData = null;
 let expireSeconds = 0, isScreenSharing = false;
@@ -203,7 +203,7 @@ function renderContactsModal() {
     list.appendChild(row);
   });
 }
-// === БЛОК 2 ИЗ 4 ===
+
 function initV4FeaturesUI() {
   const extraBtn = document.getElementById('toggle-extra-btn');
   const extraMenu = document.getElementById('extra-tools-menu');
@@ -414,7 +414,8 @@ function initV4FeaturesUI() {
     document.getElementById('user-info-modal').classList.add('hidden');
   };
 }
-
+// === КОНЕЦ ЧАСТИ 1 ИЗ 3 ===
+// === НАЧАЛО ЧАСТИ 2 ИЗ 3 ===
 window.toggleChecklistItem = async (msgId, itemIdx) => {
   const { data } = await sb.from('messages').select('*').eq('id', msgId).single();
   if (!data || !data.poll_data || data.poll_data.type !== 'checklist') return;
@@ -602,7 +603,6 @@ window.voteInPoll = async (msgId, optIndex) => {
   }
 };
 
-// === БЛОК 3 ИЗ 4 ===
 function initCallsUI() {
   document.getElementById('audio-call-btn').onclick = () => startCall(false);
   document.getElementById('video-call-btn').onclick = () => startCall(true);
@@ -1152,349 +1152,8 @@ function initGroupsUI() {
     await loadGroups();
   };
 }
-// === ЧАСТЬ 4А ===
-async function loadGroups() {
-  const { data, error } = await sb.from('groups').select('*').order('created_at', { ascending: false });
-  if (error || !data) return;
-  allCommunities = data;
-  groupsList = data.filter(g => Array.isArray(g.members) && g.members.includes(me.login));
-  renderChatsList();
-  if (currentChatType === 'group' && currentTarget) renderPinnedBar();
-}
-
-function initStoriesUI() {
-  document.querySelectorAll('.color-dot').forEach(dot => { dot.onclick = () => { selectedStoryBg = dot.dataset.bg; }; });
-  document.getElementById('story-file-input').onchange = async (e) => {
-    const file = e.target.files[0];
-    if (!file) return;
-    const url = await uploadFile(file);
-    if (url) { pendingStoryImg = url; const prev = document.getElementById('story-preview-img'); prev.src = url; prev.classList.remove('hidden'); }
-  };
-  document.getElementById('publish-story-btn').onclick = async () => {
-    const text = document.getElementById('story-text-input').value.trim();
-    if (!text && !pendingStoryImg) return alert('Добавьте текст или фото');
-    const story = { id: Date.now().toString(36) + Math.random().toString(36).slice(2, 6), author: me.login, text, media_url: pendingStoryImg, bg_color: selectedStoryBg, created_at: Date.now() };
-    const { error } = await sb.from('stories').insert([story]);
-    if (error) return alert('Ошибка: ' + error.message);
-    document.getElementById('add-story-modal').classList.add('hidden');
-    document.getElementById('story-text-input').value = '';
-    pendingStoryImg = '';
-    document.getElementById('story-preview-img').classList.add('hidden');
-    await loadStories();
-  };
-  document.getElementById('close-add-story-btn').onclick = () => document.getElementById('add-story-modal').classList.add('hidden');
-  document.getElementById('close-view-story-btn').onclick = () => document.getElementById('view-story-modal').classList.add('hidden');
-}
-
-async function loadStories() {
-  const dayAgo = Date.now() - 24 * 60 * 60 * 1000;
-  const { data, error } = await sb.from('stories').select('*').gte('created_at', dayAgo).order('created_at', { ascending: false });
-  if (!error) { storiesList = data || []; renderStoriesBar(); }
-}
-
-function renderStoriesBar() {
-  const bar = document.getElementById('stories-bar');
-  if (!bar) return;
-  bar.innerHTML = '';
-  const addItem = document.createElement('div');
-  addItem.className = 'story-item';
-  addItem.innerHTML = '<div class="story-ring add-ring"><div class="story-ring-inner">+</div></div><div class="story-name">Статус</div>';
-  addItem.onclick = () => document.getElementById('add-story-modal').classList.remove('hidden');
-  bar.appendChild(addItem);
-
-  const seenAuthors = new Set();
-  storiesList.forEach(s => {
-    if (seenAuthors.has(s.author) || blockedUsers.has(s.author)) return;
-    seenAuthors.add(s.author);
-    const u = usersList.find(x => x.login === s.author) || { name: s.author, avatar: '' };
-    const item = document.createElement('div');
-    item.className = 'story-item';
-    const ring = document.createElement('div');
-    ring.className = 'story-ring';
-    const inner = document.createElement('div');
-    inner.className = 'story-ring-inner';
-    if (u.avatar) { const img = document.createElement('img'); img.src = u.avatar; inner.appendChild(img); }
-    else inner.textContent = u.name.charAt(0).toUpperCase();
-    ring.appendChild(inner);
-    const label = document.createElement('div');
-    label.className = 'story-name';
-    label.textContent = u.name;
-    item.appendChild(ring);
-    item.appendChild(label);
-    item.onclick = () => openStoryViewer(s);
-    bar.appendChild(item);
-  });
-}
-
-function openStoryViewer(story) {
-  const modal = document.getElementById('view-story-modal');
-  const u = usersList.find(x => x.login === story.author);
-  document.getElementById('story-viewer-bg').style.background = story.bg_color || 'linear-gradient(135deg, #2563eb, #7c3aed)';
-  document.getElementById('story-viewer-author').textContent = u ? u.name : '@' + story.author;
-  document.getElementById('story-viewer-time').textContent = new Date(story.created_at).toLocaleTimeString('ru-RU', { hour: '2-digit', minute: '2-digit' });
-  const img = document.getElementById('story-viewer-img');
-  if (story.media_url) { img.src = story.media_url; img.classList.remove('hidden'); }
-  else img.classList.add('hidden');
-  document.getElementById('story-viewer-text').textContent = story.text || '';
-  const delBtn = document.getElementById('delete-story-btn');
-  if (story.author === me.login) {
-    delBtn.classList.remove('hidden');
-    delBtn.onclick = async () => { await sb.from('stories').delete().eq('id', story.id); modal.classList.add('hidden'); await loadStories(); };
-  } else delBtn.classList.add('hidden');
-  modal.classList.remove('hidden');
-}
-
-function formatPreviewLabel(msg) {
-  if (!msg) return '';
-  const prefix = msg.sender === me.login ? 'Вы: ' : '';
-  if (msg.expires_at) return prefix + '⏱️ Исчезающее сообщение';
-  if (msg.poll_data?.type === 'checklist') return prefix + '☑️ ' + (msg.poll_data.title || 'Чек-лист');
-  if (msg.poll_data?.type === 'ttt') return prefix + '🎮 Крестики-нолики';
-  if (msg.poll_data?.question) return prefix + '📊 ' + msg.poll_data.question;
-  if (msg.text) return prefix + msg.text;
-  if (msg.media_type === 'voice') return prefix + '🎤 Голосовое сообщение';
-  if (msg.media_type === 'videonote') return prefix + '⭕ Видеокружок';
-  if (msg.media_type === 'image') return prefix + '🖼️ Фотография';
-  if (msg.media_type === 'video') return prefix + '🎬 Видео';
-  if (msg.media_type === 'file') return prefix + '📄 ' + (msg.file_name || 'Файл');
-  return prefix + 'Сообщение';
-}
-
-function formatShortTime(ts) {
-  if (!ts) return '';
-  const d = new Date(ts), now = new Date();
-  return d.toDateString() === now.toDateString()
-    ? d.toLocaleTimeString('ru-RU', { hour: '2-digit', minute: '2-digit' })
-    : d.toLocaleDateString('ru-RU', { day: '2-digit', month: '2-digit' });
-}
-
-async function syncContactsFromServer() {
-  if (!me) return;
-  const { data, error } = await sb.from('messages').select('chat_id, sender, text, media_type, file_name, poll_data, expires_at, created_at').order('created_at', { ascending: false }).limit(400);
-  if (error || !data) return;
-  let added = false, updatedMap = false;
-  data.forEach(row => {
-    if (!row.chat_id) return;
-    if (row.expires_at && row.expires_at < Date.now()) return;
-    if (row.chat_id.startsWith('dm:')) {
-      const parts = row.chat_id.split(':');
-      if (parts.length === 3 && (parts[1] === me.login || parts[2] === me.login)) {
-        const other = parts[1] === me.login ? parts[2] : parts[1];
-        if (!lastMessagesMap[row.chat_id] || row.created_at > lastMessagesMap[row.chat_id].created_at) { lastMessagesMap[row.chat_id] = row; updatedMap = true; }
-        if (other && other !== me.login && !blockedUsers.has(other) && !activeContacts.has(other)) { activeContacts.add(other); added = true; }
-      }
-    } else if (row.chat_id.startsWith('grp_')) {
-      if (!lastMessagesMap[row.chat_id] || row.created_at > lastMessagesMap[row.chat_id].created_at) { lastMessagesMap[row.chat_id] = row; updatedMap = true; }
-    }
-  });
-  if (added) localStorage.setItem('avibe_chats_' + me.login, JSON.stringify(Array.from(activeContacts)));
-  if (added || updatedMap) renderChatsList();
-}
-
-async function enterApp() {
-  document.getElementById('auth-screen').classList.add('hidden');
-  document.getElementById('app-screen').classList.remove('hidden');
-  requestSystemNotifications();
-  lastCheckTimestamp = Date.now();
-  activeContacts = new Set(JSON.parse(localStorage.getItem('avibe_chats_' + me.login) || '[]'));
-  savedContacts = new Set(JSON.parse(localStorage.getItem('avibe_book_' + me.login) || '[]'));
-  blockedUsers = new Set(JSON.parse(localStorage.getItem('avibe_blocked_' + me.login) || '[]'));
-  pinnedChats = new Set(JSON.parse(localStorage.getItem('avibe_pinned_chats_' + me.login) || '[]'));
-  updateMyCard();
-  renderChatsList();
-  await loadAllUsers();
-  await syncContactsFromServer();
-  await loadGroups();
-  await loadStories();
-  setupRealtime();
-  startFallbackSync();
-}
-
-function getActiveChatId() {
-  if (!currentTarget) return null;
-  return currentChatType === 'group' ? currentTarget : getDirectChatId(me.login, currentTarget);
-}
-
-async function markChatAsRead(chatId) {
-  if (!chatId || !me) return;
-  await sb.from('messages').update({ is_read: true }).eq('chat_id', chatId).neq('sender', me.login).eq('is_read', false);
-}
-
-function cleanupExpiredMessages() {
-  const now = Date.now();
-  document.querySelectorAll('#messages-container .msg-row[data-expires]').forEach(row => {
-    const exp = Number(row.dataset.expires);
-    if (exp && now >= exp) {
-      const id = row.id.replace('msg-', '');
-      row.remove();
-      sb.from('messages').delete().eq('id', id).then(() => {});
-    }
-  });
-}
-
-async function processScheduledMessages() {
-  if (!me) return;
-  const key = 'avibe_sched_' + me.login;
-  const list = JSON.parse(localStorage.getItem(key) || '[]');
-  if (!list.length) return;
-  const now = Date.now();
-  const due = list.filter(item => item.sendAt <= now);
-  if (!due.length) return;
-  const remaining = list.filter(item => item.sendAt > now);
-  localStorage.setItem(key, JSON.stringify(remaining));
-
-  for (const item of due) {
-    const msg = {
-      id: Date.now().toString(36) + Math.random().toString(36).slice(2, 7),
-      chat_id: item.chat_id,
-      sender: me.login,
-      text: item.text,
-      media_url: '',
-      media_type: '',
-      file_name: '',
-      poll_data: null,
-      reply_to: null,
-      expires_at: null,
-      is_read: false,
-      edited: false,
-      reactions: {},
-      created_at: Date.now()
-    };
-    const { error } = await sb.from('messages').insert([msg]);
-    if (!error) {
-      lastMessagesMap[item.chat_id] = msg;
-      if (getActiveChatId() === item.chat_id) appendMessage(msg);
-      renderChatsList();
-      playSound('send');
-    }
-  }
-}
-
-function startFallbackSync() {
-  if (syncTimer) clearInterval(syncTimer);
-  syncTimer = setInterval(async () => {
-    if (!me) return;
-    cleanupExpiredMessages();
-    await processScheduledMessages();
-    await syncContactsFromServer();
-    await loadGroups();
-    const { data: recentMsgs } = await sb.from('messages').select('*').gt('created_at', lastCheckTimestamp).order('created_at', { ascending: true });
-    if (recentMsgs && recentMsgs.length) {
-      recentMsgs.forEach(m => { if (m.created_at > lastCheckTimestamp) lastCheckTimestamp = m.created_at; handleIncomingMessage(m); });
-    }
-    const chatId = getActiveChatId();
-    if (chatId) {
-      const { data, error } = await sb.from('messages').select('*').eq('chat_id', chatId).order('created_at', { ascending: true });
-      if (!error && data && getActiveChatId() === chatId) {
-        let hasUnreadIncoming = false;
-        const now = Date.now();
-        const validData = data.filter(m => !m.expires_at || m.expires_at > now);
-        const serverIds = new Set(validData.map(m => m.id));
-        document.querySelectorAll('#messages-container .msg-row').forEach(rowEl => {
-          const domId = rowEl.id.replace('msg-', '');
-          if (domId && !serverIds.has(domId)) rowEl.remove();
-        });
-        validData.forEach(msg => {
-          if (blockedUsers.has(msg.sender)) return;
-          if (msg.sender !== me.login && !msg.is_read) hasUnreadIncoming = true;
-          const existingEl = document.getElementById('msg-' + msg.id);
-          if (!existingEl) appendMessage(msg);
-          else {
-            const sig = JSON.stringify({ t: msg.text, e: msg.edited, r: msg.reactions, rd: msg.is_read, p: msg.poll_data });
-            if (existingEl.dataset.sig !== sig) existingEl.replaceWith(buildMessageEl(msg));
-          }
-        });
-        if (hasUnreadIncoming && !document.hidden) markChatAsRead(chatId);
-      }
-    }
-  }, 2000);
-}
-
-async function loadAllUsers() {
-  let { data, error } = await sb.from('users').select('login, name, bio, avatar, uid, status_emoji');
-  if (error) { const fb = await sb.from('users').select('login, name, bio, avatar, uid'); data = fb.data; error = fb.error; }
-  if (error && switchToProxy()) { const retry = await sb.from('users').select('login, name, bio, avatar, uid, status_emoji'); data = retry.data; error = retry.error; }
-  if (error || !data) return;
-  const allUids = data.map(u => u.uid).filter(Boolean);
-  usersList = data.map(u => ({ ...u, online: onlineUsers.has(u.login) || u.login === me.login }));
-  const updatedMe = usersList.find(u => u.login === me.login);
-  if (updatedMe) {
-    if (!updatedMe.uid) { updatedMe.uid = generateFiveDigitId(allUids); await sb.from('users').update({ uid: updatedMe.uid }).eq('login', me.login); }
-    me = { ...me, ...updatedMe };
-    localStorage.setItem('avibe_user', JSON.stringify(me));
-    updateMyCard();
-  }
-  renderChatsList();
-  renderStoriesBar();
-  if (currentTarget) updateChatHeader();
-}
-
-function setupRealtime() {
-  if (realtimeChannel) sb.removeChannel(realtimeChannel);
-  realtimeChannel = sb.channel('avibe-global', { config: { presence: { key: me.login } } });
-  realtimeChannel
-    .on('postgres_changes', { event: '*', schema: 'public', table: 'messages' }, (p) => {
-      if (p.eventType === 'INSERT') handleIncomingMessage(p.new);
-      if (p.eventType === 'UPDATE') document.getElementById('msg-' + p.new.id)?.replaceWith(buildMessageEl(p.new));
-      if (p.eventType === 'DELETE') document.getElementById('msg-' + p.old.id)?.remove();
-    })
-    .on('postgres_changes', { event: '*', schema: 'public', table: 'users' }, loadAllUsers)
-    .on('postgres_changes', { event: '*', schema: 'public', table: 'groups' }, loadGroups)
-    .on('postgres_changes', { event: '*', schema: 'public', table: 'stories' }, loadStories)
-    .on('broadcast', { event: 'typing' }, ({ payload }) => {
-      if (blockedUsers.has(payload.from)) return;
-      if (currentChatType === 'dm' && currentTarget === payload.from && payload.target === me.login && payload.from !== me.login) {
-        const st = document.getElementById('chat-status');
-        if (payload.isTyping) { const u = usersList.find(x => x.login === payload.from); st.textContent = (u ? u.name : payload.from) + ' печатает...'; }
-        else updateChatHeader();
-      }
-    })
-    .on('broadcast', { event: 'call-offer' }, ({ payload }) => {
-      if (payload.target !== me.login || blockedUsers.has(payload.from)) return;
-      if (activeCallPeer) { sendCallSignal(payload.from, 'call-end'); return; }
-      activeCallPeer = payload.from;
-      activeCallIsVideo = !!payload.isVideo;
-      pendingOffer = payload.offer;
-      iceCandidatesQueue = [];
-      const caller = usersList.find(u => u.login === payload.from);
-      document.getElementById('call-peer-name').textContent = caller ? caller.name : payload.from;
-      document.getElementById('call-status-text').textContent = activeCallIsVideo ? 'Входящий видеозвонок...' : 'Входящий аудиозвонок...';
-      document.getElementById('incoming-call-controls').classList.remove('hidden');
-      document.getElementById('active-call-controls').classList.add('hidden');
-      document.getElementById('local-video').classList.add('hidden');
-      document.getElementById('audio-call-avatar').classList.remove('hidden');
-      document.getElementById('call-mini-pill').classList.add('hidden');
-      document.getElementById('call-modal').classList.remove('hidden');
-      playSound('receive');
-    })
-    .on('broadcast', { event: 'call-answer' }, async ({ payload }) => {
-      if (payload.target !== me.login || payload.from !== activeCallPeer || !peerConnection) return;
-      await peerConnection.setRemoteDescription(new RTCSessionDescription(payload.answer));
-      while (iceCandidatesQueue.length) {
-        try { await peerConnection.addIceCandidate(new RTCIceCandidate(iceCandidatesQueue.shift())); } catch (e) {}
-      }
-      document.getElementById('call-status-text').textContent = 'В разговоре 🔊';
-    })
-    .on('broadcast', { event: 'call-ice' }, async ({ payload }) => {
-      if (payload.target !== me.login || payload.from !== activeCallPeer) return;
-      if (peerConnection && peerConnection.remoteDescription) {
-        try { await peerConnection.addIceCandidate(new RTCIceCandidate(payload.candidate)); } catch (e) {}
-      } else iceCandidatesQueue.push(payload.candidate);
-    })
-    .on('broadcast', { event: 'call-end' }, ({ payload }) => {
-      if (payload.target === me.login && payload.from === activeCallPeer) endCall(false);
-    })
-    .on('presence', { event: 'sync' }, () => {
-      onlineUsers = new Set(Object.keys(realtimeChannel.presenceState()));
-      usersList = usersList.map(u => ({ ...u, online: onlineUsers.has(u.login) || u.login === me.login }));
-      renderChatsList();
-      if (currentTarget) updateChatHeader();
-    })
-    .subscribe(async (status) => {
-      if (status === 'SUBSCRIBED') await realtimeChannel.track({ online_at: new Date().toISOString() });
-    });
-}
-// === ЧАСТЬ 4Б ===
+// === КОНЕЦ ЧАСТИ 2 ИЗ 3 ===
+// === НАЧАЛО ЧАСТИ 3Б (КОНЕЦ ФАЙЛА) ===
 function addContactToList(login) {
   if (!login || login === me.login || blockedUsers.has(login)) return;
   activeContacts.add(login);
@@ -2417,3 +2076,4 @@ window.editMessage = async (id) => {
     if (!error && data && rowEl) rowEl.replaceWith(buildMessageEl(data));
   }
 };
+// === КОНЕЦ ФАЙЛА (ЧАСТЬ 3Б) ===
