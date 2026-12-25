@@ -49,8 +49,8 @@ let peerConnection = null, localStream = null, activeCallPeer = null, activeCall
 let iceCandidatesQueue = [];
 const RTC_CONFIG = {
   iceServers: [
-    { urls: 'stun:google.com' },
-    { urls: 'stun:google.com' },
+    { urls: 'stun:stun.l.google.com:19302' },
+    { urls: 'stun:stun1.l.google.com:19302' },
     { urls: 'turn:openrelay.metered.ca:80', username: 'openrelayproject', credential: 'openrelayproject' },
     { urls: 'turn:openrelay.metered.ca:443', username: 'openrelayproject', credential: 'openrelayproject' },
     { urls: 'turn:openrelay.metered.ca:443?transport=tcp', username: 'openrelayproject', credential: 'openrelayproject' }
@@ -176,14 +176,14 @@ function renderContactsModal() {
     const left = document.createElement('div');
     left.style.cssText = 'display:flex; align-items:center; gap:10px; min-width:0; flex:1;';
     const stEmoji = u.status_emoji ? (' ' + u.status_emoji) : '';
-    const firstChar = u.name.charAt(0).toUpperCase();
+    const firstChar = (u.name || u.login || 'U').charAt(0).toUpperCase();
     const statusText = u.online ? 'в сети' : 'не в сети';
     left.innerHTML = '<div class="avatar-fallback" style="width:36px; height:36px; font-size:15px;">' + firstChar + '</div>' +
       '<div style="min-width:0; flex:1;">' +
         '<div style="font-weight:700; font-size:14px; white-space:nowrap; overflow:hidden; text-overflow:ellipsis;"></div>' +
         '<div style="font-size:12px; color:var(--text-muted);">ID: #' + (u.uid || '-----') + ' • ' + statusText + '</div>' +
       '</div>';
-    left.querySelector('div > div').textContent = u.name + stEmoji;
+    left.querySelector('div > div').textContent = (u.name || u.login || 'Пользователь') + stEmoji;
     left.onclick = () => {
       document.getElementById('contacts-modal').classList.add('hidden');
       selectChat(u.login, 'dm');
@@ -223,8 +223,8 @@ function initV4FeaturesUI() {
   const closeVnoteCamera = () => {
     clearInterval(vnoteTimerInt);
     if (vnoteStream) { vnoteStream.getTracks().forEach(t => t.stop()); vnoteStream = null; }
-    vnoteLive.srcObject = null;
-    vnoteModal.classList.add('hidden');
+    if (vnoteLive) vnoteLive.srcObject = null;
+    if (vnoteModal) vnoteModal.classList.add('hidden');
   };
 
   const getSupportedVideoMime = () => {
@@ -242,19 +242,21 @@ function initV4FeaturesUI() {
       audio: true
     });
     vnoteStream = stream;
-    vnoteLive.srcObject = stream;
-    vnoteLive.classList.toggle('rear-cam', facing === 'environment');
-    await vnoteLive.play().catch(() => {});
+    if (vnoteLive) {
+      vnoteLive.srcObject = stream;
+      vnoteLive.classList.toggle('rear-cam', facing === 'environment');
+      await vnoteLive.play().catch(() => {});
+    }
 
     if (resetTimer) {
       vnoteChunks = [];
       vnoteSec = 0;
-      vnoteTimer.textContent = '0:00';
+      if (vnoteTimer) vnoteTimer.textContent = '0:00';
       clearInterval(vnoteTimerInt);
       vnoteTimerInt = setInterval(() => {
         vnoteSec++;
-        vnoteTimer.textContent = Math.floor(vnoteSec / 60) + ':' + String(vnoteSec % 60).padStart(2, '0');
-        if (vnoteSec >= 60) document.getElementById('stop-send-vnote-btn').click();
+        if (vnoteTimer) vnoteTimer.textContent = Math.floor(vnoteSec / 60) + ':' + String(vnoteSec % 60).padStart(2, '0');
+        if (vnoteSec >= 60) document.getElementById('stop-send-vnote-btn')?.click();
       }, 1000);
     }
 
@@ -281,7 +283,7 @@ function initV4FeaturesUI() {
     };
   }
 
-  if (vnoteBtn) {
+  if (vnoteBtn && vnoteModal) {
     vnoteBtn.onclick = async () => {
       if (!currentTarget) return;
       if (currentChatType === 'dm' && blockedUsers.has(currentTarget)) return alert('Сначала разблокируйте пользователя.');
@@ -296,32 +298,38 @@ function initV4FeaturesUI() {
     };
   }
 
-  document.getElementById('cancel-vnote-btn').onclick = () => {
-    if (vnoteRecorder && vnoteRecorder.state !== 'inactive') {
-      vnoteRecorder.onstop = null;
-      vnoteRecorder.stop();
-    }
-    closeVnoteCamera();
-  };
-
-  document.getElementById('stop-send-vnote-btn').onclick = () => {
-    const finishAndUpload = async () => {
-      const mime = getSupportedVideoMime() || 'video/webm';
-      const ext = mime.includes('mp4') ? 'mp4' : 'webm';
-      const blob = new Blob(vnoteChunks, { type: mime });
+  const cancelVnoteBtn = document.getElementById('cancel-vnote-btn');
+  if (cancelVnoteBtn) {
+    cancelVnoteBtn.onclick = () => {
+      if (vnoteRecorder && vnoteRecorder.state !== 'inactive') {
+        vnoteRecorder.onstop = null;
+        vnoteRecorder.stop();
+      }
       closeVnoteCamera();
-      if (!blob.size) return alert('Пустая запись, попробуйте ещё раз');
-      const url = await uploadFile(blob, 'videonote.' + ext);
-      if (url && await createMessage({ mediaUrl: url, mediaType: 'videonote', fileName: 'videonote.' + ext })) playSound('send');
     };
+  }
 
-    if (!vnoteRecorder || vnoteRecorder.state === 'inactive') {
-      finishAndUpload();
-      return;
-    }
-    vnoteRecorder.onstop = finishAndUpload;
-    vnoteRecorder.stop();
-  };
+  const stopSendVnoteBtn = document.getElementById('stop-send-vnote-btn');
+  if (stopSendVnoteBtn) {
+    stopSendVnoteBtn.onclick = () => {
+      const finishAndUpload = async () => {
+        const mime = getSupportedVideoMime() || 'video/webm';
+        const ext = mime.includes('mp4') ? 'mp4' : 'webm';
+        const blob = new Blob(vnoteChunks, { type: mime });
+        closeVnoteCamera();
+        if (!blob.size) return alert('Пустая запись, попробуйте ещё раз');
+        const url = await uploadFile(blob, 'videonote.' + ext);
+        if (url && await createMessage({ mediaUrl: url, mediaType: 'videonote', fileName: 'videonote.' + ext })) playSound('send');
+      };
+
+      if (!vnoteRecorder || vnoteRecorder.state === 'inactive') {
+        finishAndUpload();
+        return;
+      }
+      vnoteRecorder.onstop = finishAndUpload;
+      vnoteRecorder.stop();
+    };
+  }
 
   const vnoteViewerModal = document.getElementById('vnote-viewer-modal');
   const vnoteViewerVid = document.getElementById('vnote-viewer-video');
@@ -335,60 +343,79 @@ function initV4FeaturesUI() {
   }
 
   const clModal = document.getElementById('checklist-modal');
-  document.getElementById('open-checklist-btn').onclick = () => {
-    extraMenu.classList.add('hidden');
-    document.getElementById('cl-title-input').value = '';
-    document.getElementById('cl-items-input').value = '';
-    clModal.classList.remove('hidden');
-  };
-  document.getElementById('close-cl-btn').onclick = () => clModal.classList.add('hidden');
-  document.getElementById('confirm-cl-btn').onclick = async () => {
-    const title = document.getElementById('cl-title-input').value.trim() || 'Чек-лист';
-    const lines = document.getElementById('cl-items-input').value.split('\n').map(s => s.trim()).filter(Boolean);
-    if (!lines.length) return alert('Добавьте хотя бы один пункт');
-    clModal.classList.add('hidden');
-    const ok = await createMessage({
-      text: '',
-      pollData: { type: 'checklist', title, items: lines.map(t => ({ text: t, done: false })) }
-    });
-    if (ok) playSound('send');
-  };
+  const openClBtn = document.getElementById('open-checklist-btn');
+  if (openClBtn && clModal) {
+    openClBtn.onclick = () => {
+      extraMenu?.classList.add('hidden');
+      document.getElementById('cl-title-input').value = '';
+      document.getElementById('cl-items-input').value = '';
+      clModal.classList.remove('hidden');
+    };
+  }
+  const closeClBtn = document.getElementById('close-cl-btn');
+  if (closeClBtn) closeClBtn.onclick = () => clModal.classList.add('hidden');
 
-  document.getElementById('send-ttt-btn').onclick = async () => {
-    extraMenu.classList.add('hidden');
-    const ok = await createMessage({
-      text: '',
-      pollData: { type: 'ttt', board: Array(9).fill(''), turn: 'X', playerX: me.login, playerO: '', winner: '' }
-    });
-    if (ok) playSound('send');
-  };
+  const confirmClBtn = document.getElementById('confirm-cl-btn');
+  if (confirmClBtn) {
+    confirmClBtn.onclick = async () => {
+      const title = document.getElementById('cl-title-input').value.trim() || 'Чек-лист';
+      const lines = document.getElementById('cl-items-input').value.split('\n').map(s => s.trim()).filter(Boolean);
+      if (!lines.length) return alert('Добавьте хотя бы один пункт');
+      clModal.classList.add('hidden');
+      const ok = await createMessage({
+        text: '',
+        pollData: { type: 'checklist', title, items: lines.map(t => ({ text: t, done: false })) }
+      });
+      if (ok) playSound('send');
+    };
+  }
+
+  const sendTttBtn = document.getElementById('send-ttt-btn');
+  if (sendTttBtn) {
+    sendTttBtn.onclick = async () => {
+      extraMenu?.classList.add('hidden');
+      const ok = await createMessage({
+        text: '',
+        pollData: { type: 'ttt', board: Array(9).fill(''), turn: 'X', playerX: me.login, playerO: '', winner: '' }
+      });
+      if (ok) playSound('send');
+    };
+  }
 
   const schedModal = document.getElementById('schedule-modal');
-  document.getElementById('open-schedule-btn').onclick = () => {
-    extraMenu.classList.add('hidden');
-    document.getElementById('sched-text-input').value = document.getElementById('msg-input').value.trim();
-    const dt = new Date(Date.now() + 5 * 60000);
-    dt.setMinutes(dt.getMinutes() - dt.getTimezoneOffset());
-    document.getElementById('sched-time-input').value = dt.toISOString().slice(0, 16);
-    schedModal.classList.remove('hidden');
-  };
-  document.getElementById('close-sched-btn').onclick = () => schedModal.classList.add('hidden');
-  document.getElementById('confirm-sched-btn').onclick = () => {
-    const text = document.getElementById('sched-text-input').value.trim();
-    const timeVal = document.getElementById('sched-time-input').value;
-    if (!text || !timeVal) return alert('Введите текст и выберите время');
-    const sendAt = new Date(timeVal).getTime();
-    if (sendAt <= Date.now()) return alert('Выберите время в будущем');
-    const chatId = getActiveChatId();
-    if (!chatId) return;
-    const key = 'avibe_sched_' + me.login;
-    const list = JSON.parse(localStorage.getItem(key) || '[]');
-    list.push({ id: Date.now().toString(36), chat_id: chatId, text, sendAt });
-    localStorage.setItem(key, JSON.stringify(list));
-    document.getElementById('msg-input').value = '';
-    schedModal.classList.add('hidden');
-    alert('Сообщение запланировано на ' + new Date(sendAt).toLocaleString('ru-RU'));
-  };
+  const openSchedBtn = document.getElementById('open-schedule-btn');
+  if (openSchedBtn && schedModal) {
+    openSchedBtn.onclick = () => {
+      extraMenu?.classList.add('hidden');
+      document.getElementById('sched-text-input').value = document.getElementById('msg-input').value.trim();
+      const dt = new Date(Date.now() + 5 * 60000);
+      dt.setMinutes(dt.getMinutes() - dt.getTimezoneOffset());
+      document.getElementById('sched-time-input').value = dt.toISOString().slice(0, 16);
+      schedModal.classList.remove('hidden');
+    };
+  }
+  const closeSchedBtn = document.getElementById('close-sched-btn');
+  if (closeSchedBtn) closeSchedBtn.onclick = () => schedModal.classList.add('hidden');
+
+  const confirmSchedBtn = document.getElementById('confirm-sched-btn');
+  if (confirmSchedBtn) {
+    confirmSchedBtn.onclick = () => {
+      const text = document.getElementById('sched-text-input').value.trim();
+      const timeVal = document.getElementById('sched-time-input').value;
+      if (!text || !timeVal) return alert('Введите текст и выберите время');
+      const sendAt = new Date(timeVal).getTime();
+      if (sendAt <= Date.now()) return alert('Выберите время в будущем');
+      const chatId = getActiveChatId();
+      if (!chatId) return;
+      const key = 'avibe_sched_' + me.login;
+      const list = JSON.parse(localStorage.getItem(key) || '[]');
+      list.push({ id: Date.now().toString(36), chat_id: chatId, text, sendAt });
+      localStorage.setItem(key, JSON.stringify(list));
+      document.getElementById('msg-input').value = '';
+      schedModal.classList.add('hidden');
+      alert('Сообщение запланировано на ' + new Date(sendAt).toLocaleString('ru-RU'));
+    };
+  }
 
   const exportBtn = document.getElementById('export-chat-btn');
   if (exportBtn) {
@@ -494,17 +521,25 @@ function initV3FeaturesUI() {
   const ctx = canvas ? canvas.getContext('2d') : null;
   let drawing = false, brushColor = '#38bdf8';
 
-  document.getElementById('open-draw-btn').onclick = () => {
-    document.getElementById('extra-tools-menu').classList.add('hidden');
-    if (!currentTarget) return;
-    if (currentChatType === 'dm' && blockedUsers.has(currentTarget)) return alert('Сначала разблокируйте пользователя.');
-    if (ctx) { ctx.fillStyle = '#090d16'; ctx.fillRect(0, 0, canvas.width, canvas.height); }
-    drawModal.classList.remove('hidden');
-  };
-  document.getElementById('close-draw-btn').onclick = () => drawModal.classList.add('hidden');
-  document.getElementById('clear-canvas-btn').onclick = () => {
-    if (ctx) { ctx.fillStyle = '#090d16'; ctx.fillRect(0, 0, canvas.width, canvas.height); }
-  };
+  const openDrawBtn = document.getElementById('open-draw-btn');
+  if (openDrawBtn && drawModal) {
+    openDrawBtn.onclick = () => {
+      document.getElementById('extra-tools-menu')?.classList.add('hidden');
+      if (!currentTarget) return;
+      if (currentChatType === 'dm' && blockedUsers.has(currentTarget)) return alert('Сначала разблокируйте пользователя.');
+      if (ctx) { ctx.fillStyle = '#090d16'; ctx.fillRect(0, 0, canvas.width, canvas.height); }
+      drawModal.classList.remove('hidden');
+    };
+  }
+  const closeDrawBtn = document.getElementById('close-draw-btn');
+  if (closeDrawBtn && drawModal) closeDrawBtn.onclick = () => drawModal.classList.add('hidden');
+
+  const clearCanvasBtn = document.getElementById('clear-canvas-btn');
+  if (clearCanvasBtn) {
+    clearCanvasBtn.onclick = () => {
+      if (ctx) { ctx.fillStyle = '#090d16'; ctx.fillRect(0, 0, canvas.width, canvas.height); }
+    };
+  }
 
   document.querySelectorAll('.draw-color').forEach(btn => {
     btn.onclick = () => {
@@ -532,14 +567,17 @@ function initV3FeaturesUI() {
     canvas.addEventListener('touchmove', moveDraw, { passive: false });
     canvas.addEventListener('touchend', endDraw);
 
-    document.getElementById('send-sketch-btn').onclick = () => {
-      canvas.toBlob(async (blob) => {
-        if (!blob) return;
-        drawModal.classList.add('hidden');
-        const url = await uploadFile(blob, 'sketch.png');
-        if (url && await createMessage({ mediaUrl: url, mediaType: 'image', fileName: 'sketch.png' })) playSound('send');
-      }, 'image/png');
-    };
+    const sendSketchBtn = document.getElementById('send-sketch-btn');
+    if (sendSketchBtn) {
+      sendSketchBtn.onclick = () => {
+        canvas.toBlob(async (blob) => {
+          if (!blob) return;
+          drawModal?.classList.add('hidden');
+          const url = await uploadFile(blob, 'sketch.png');
+          if (url && await createMessage({ mediaUrl: url, mediaType: 'image', fileName: 'sketch.png' })) playSound('send');
+        }, 'image/png');
+      };
+    }
   }
 }
 
@@ -547,22 +585,37 @@ function showPinLockScreen(expectedPin) {
   const lockScreen = document.getElementById('pin-lock-screen');
   const pinInput = document.getElementById('pin-unlock-input');
   const pinErr = document.getElementById('pin-unlock-error');
-  document.getElementById('auth-screen').classList.add('hidden');
+  const authScreen = document.getElementById('auth-screen');
+  const unlockBtn = document.getElementById('pin-unlock-btn');
+  const forgotBtn = document.getElementById('pin-forgot-btn');
+
+  if (!lockScreen || !pinInput || !pinErr) return;
+
+  authScreen?.classList.add('hidden');
   lockScreen.classList.remove('hidden');
   pinInput.value = '';
   pinErr.textContent = '';
 
   const tryUnlock = () => {
-    if (pinInput.value.trim() === expectedPin) { lockScreen.classList.add('hidden'); enterApp(); }
-    else { pinErr.textContent = 'Неверный PIN-код'; pinInput.value = ''; }
+    if (pinInput.value.trim() === expectedPin) {
+      lockScreen.classList.add('hidden');
+      enterApp();
+    } else {
+      pinErr.textContent = 'Неверный PIN-код';
+      pinInput.value = '';
+    }
   };
-  document.getElementById('pin-unlock-btn').onclick = tryUnlock;
+  if (unlockBtn) unlockBtn.onclick = tryUnlock;
   pinInput.onkeydown = (e) => { if (e.key === 'Enter') tryUnlock(); };
-  document.getElementById('pin-forgot-btn').onclick = () => { localStorage.removeItem('avibe_user'); location.reload(); };
+  if (forgotBtn) {
+    forgotBtn.onclick = () => { localStorage.removeItem('avibe_user'); location.reload(); };
+  }
 }
 
 function initSecurityUI() {
-  document.getElementById('delete-account-btn').onclick = async () => {
+  const delBtn = document.getElementById('delete-account-btn');
+  if (!delBtn) return;
+  delBtn.onclick = async () => {
     if (!me || !confirm('Удалить аккаунт «' + me.name + '» навсегда?')) return;
     const checkLogin = prompt('Введите ваш логин (' + me.login + ') для подтверждения:');
     if (!checkLogin || checkLogin.trim().toLowerCase() !== me.login) return alert('Логин не совпал.');
@@ -582,25 +635,33 @@ function initSecurityUI() {
 
 function initPollsUI() {
   const modal = document.getElementById('poll-modal');
-  document.getElementById('open-poll-btn').onclick = () => {
-    document.getElementById('extra-tools-menu').classList.add('hidden');
-    document.getElementById('poll-question-input').value = '';
-    document.querySelectorAll('.poll-opt-input').forEach(i => i.value = '');
-    modal.classList.remove('hidden');
-  };
-  document.getElementById('close-poll-btn').onclick = () => modal.classList.add('hidden');
-  document.getElementById('confirm-create-poll-btn').onclick = async () => {
-    const question = document.getElementById('poll-question-input').value.trim();
-    const opts = Array.from(document.querySelectorAll('.poll-opt-input')).map(i => i.value.trim()).filter(Boolean);
-    if (!question) return alert('Введите вопрос опроса');
-    if (opts.length < 2) return alert('Минимум 2 варианта ответа');
-    const ok = await createMessage({
-      text: '',
-      pollData: { question, options: opts, votes: {} }
-    });
-    modal.classList.add('hidden');
-    if (ok) playSound('send');
-  };
+  const openPollBtn = document.getElementById('open-poll-btn');
+  const closePollBtn = document.getElementById('close-poll-btn');
+  const confirmPollBtn = document.getElementById('confirm-create-poll-btn');
+
+  if (openPollBtn && modal) {
+    openPollBtn.onclick = () => {
+      document.getElementById('extra-tools-menu')?.classList.add('hidden');
+      document.getElementById('poll-question-input').value = '';
+      document.querySelectorAll('.poll-opt-input').forEach(i => i.value = '');
+      modal.classList.remove('hidden');
+    };
+  }
+  if (closePollBtn && modal) closePollBtn.onclick = () => modal.classList.add('hidden');
+  if (confirmPollBtn) {
+    confirmPollBtn.onclick = async () => {
+      const question = document.getElementById('poll-question-input').value.trim();
+      const opts = Array.from(document.querySelectorAll('.poll-opt-input')).map(i => i.value.trim()).filter(Boolean);
+      if (!question) return alert('Введите вопрос опроса');
+      if (opts.length < 2) return alert('Минимум 2 варианта ответа');
+      const ok = await createMessage({
+        text: '',
+        pollData: { question, options: opts, votes: {} }
+      });
+      modal?.classList.add('hidden');
+      if (ok) playSound('send');
+    };
+  }
 }
 
 function initCallsUI() {
@@ -608,13 +669,13 @@ function initCallsUI() {
   const miniPill = document.getElementById('call-mini-pill');
   if (minBtn && miniPill) {
     minBtn.onclick = () => {
-      document.getElementById('call-modal').classList.add('hidden');
+      document.getElementById('call-modal')?.classList.add('hidden');
       document.getElementById('call-mini-text').textContent = '📞 ' + document.getElementById('call-peer-name').textContent;
       miniPill.classList.remove('hidden');
     };
     miniPill.onclick = () => {
       miniPill.classList.add('hidden');
-      document.getElementById('call-modal').classList.remove('hidden');
+      document.getElementById('call-modal')?.classList.remove('hidden');
     };
   }
 
@@ -647,44 +708,53 @@ function initCallsUI() {
     };
   }
 
-  document.getElementById('accept-call-btn').onclick = async () => {
-    if (!pendingOffer || !activeCallPeer) return;
-    document.getElementById('incoming-call-controls').classList.add('hidden');
-    document.getElementById('active-call-controls').classList.remove('hidden');
-    document.getElementById('call-status-text').textContent = 'Подключение...';
-    try {
-      localStream = await navigator.mediaDevices.getUserMedia({
-        audio: { echoCancellation: true, noiseSuppression: true, autoGainControl: true },
-        video: activeCallIsVideo
-      });
-      setupCallMediaUI(activeCallIsVideo);
-      createPeerConnection(activeCallPeer);
-      localStream.getTracks().forEach(t => peerConnection.addTrack(t, localStream));
-      await peerConnection.setRemoteDescription(new RTCSessionDescription(pendingOffer));
-      while (iceCandidatesQueue.length) {
-        try { await peerConnection.addIceCandidate(new RTCIceCandidate(iceCandidatesQueue.shift())); } catch (e) {}
+  const acceptBtn = document.getElementById('accept-call-btn');
+  if (acceptBtn) {
+    acceptBtn.onclick = async () => {
+      if (!pendingOffer || !activeCallPeer) return;
+      document.getElementById('incoming-call-controls').classList.add('hidden');
+      document.getElementById('active-call-controls').classList.remove('hidden');
+      document.getElementById('call-status-text').textContent = 'Подключение...';
+      try {
+        localStream = await navigator.mediaDevices.getUserMedia({
+          audio: { echoCancellation: true, noiseSuppression: true, autoGainControl: true },
+          video: activeCallIsVideo
+        });
+        setupCallMediaUI(activeCallIsVideo);
+        createPeerConnection(activeCallPeer);
+        localStream.getTracks().forEach(t => peerConnection.addTrack(t, localStream));
+        await peerConnection.setRemoteDescription(new RTCSessionDescription(pendingOffer));
+        while (iceCandidatesQueue.length) {
+          try { await peerConnection.addIceCandidate(new RTCIceCandidate(iceCandidatesQueue.shift())); } catch (e) {}
+        }
+        const answer = await peerConnection.createAnswer();
+        await peerConnection.setLocalDescription(answer);
+        sendCallSignal(activeCallPeer, 'call-answer', { answer });
+        pendingOffer = null;
+      } catch (err) {
+        alert('Ошибка микрофона/камеры: ' + err.message);
+        endCall(true);
       }
-      const answer = await peerConnection.createAnswer();
-      await peerConnection.setLocalDescription(answer);
-      sendCallSignal(activeCallPeer, 'call-answer', { answer });
-      pendingOffer = null;
-    } catch (err) {
-      alert('Ошибка микрофона/камеры: ' + err.message);
-      endCall(true);
-    }
-  };
+    };
+  }
 
-  document.getElementById('toggle-mic-btn').onclick = function() {
-    if (!localStream) return;
-    const t = localStream.getAudioTracks()[0];
-    if (t) { t.enabled = !t.enabled; this.classList.toggle('muted', !t.enabled); }
-  };
+  const toggleMicBtn = document.getElementById('toggle-mic-btn');
+  if (toggleMicBtn) {
+    toggleMicBtn.onclick = function() {
+      if (!localStream) return;
+      const t = localStream.getAudioTracks()[0];
+      if (t) { t.enabled = !t.enabled; this.classList.toggle('muted', !t.enabled); }
+    };
+  }
 
-  document.getElementById('toggle-cam-btn').onclick = function() {
-    if (!localStream) return;
-    const t = localStream.getVideoTracks()[0];
-    if (t) { t.enabled = !t.enabled; this.classList.toggle('muted', !t.enabled); }
-  };
+  const toggleCamBtn = document.getElementById('toggle-cam-btn');
+  if (toggleCamBtn) {
+    toggleCamBtn.onclick = function() {
+      if (!localStream) return;
+      const t = localStream.getVideoTracks()[0];
+      if (t) { t.enabled = !t.enabled; this.classList.toggle('muted', !t.enabled); }
+    };
+  }
 }
 
 function setupCallMediaUI(isVideo) {
@@ -692,6 +762,7 @@ function setupCallMediaUI(isVideo) {
   const remoteVid = document.getElementById('remote-video');
   const avatarFallback = document.getElementById('audio-call-avatar');
   const toggleCamBtn = document.getElementById('toggle-cam-btn');
+  if (!localVid || !remoteVid || !avatarFallback || !toggleCamBtn) return;
   if (isVideo) {
     localVid.srcObject = localStream;
     localVid.classList.remove('hidden');
@@ -719,12 +790,14 @@ function createPeerConnection(targetLogin) {
       remoteVid.volume = 1.0;
       remoteVid.play().catch(() => {});
     }
-    document.getElementById('call-status-text').textContent = 'В разговоре 🔊';
+    const statusEl = document.getElementById('call-status-text');
+    if (statusEl) statusEl.textContent = 'В разговоре 🔊';
   };
   peerConnection.oniceconnectionstatechange = () => {
     if (!peerConnection) return;
     const st = peerConnection.iceConnectionState;
     const statusEl = document.getElementById('call-status-text');
+    if (!statusEl) return;
     if (st === 'checking') statusEl.textContent = 'Установка связи...';
     if (st === 'connected' || st === 'completed') statusEl.textContent = 'В разговоре 🔊';
     if (st === 'failed') statusEl.textContent = 'Ошибка сети (NAT)';
@@ -787,91 +860,154 @@ function endCall(notifyPeer) {
 // === КОНЕЦ ЧАСТИ 2 ИЗ 4 ===
 // === ЧАСТЬ 3 ИЗ 4 ===
 function initV2FeaturesUI() {
-  document.getElementById('cancel-reply-btn').onclick = clearReplyState;
-  document.getElementById('close-forward-btn').onclick = () => { forwardMsgData = null; document.getElementById('forward-modal').classList.add('hidden'); };
+  const cancelReplyBtn = document.getElementById('cancel-reply-btn');
+  if (cancelReplyBtn) cancelReplyBtn.onclick = clearReplyState;
 
-  document.getElementById('unpin-btn').onclick = async (e) => {
-    e.stopPropagation();
-    const chatId = getActiveChatId();
-    if (!chatId) return;
-    if (currentChatType === 'group') {
-      await sb.from('groups').update({ pinned_msg: null }).eq('id', chatId);
-      await loadGroups();
-    } else localStorage.removeItem('avibe_pin_' + me.login + '_' + chatId);
-    renderPinnedBar();
-  };
+  const closeForwardBtn = document.getElementById('close-forward-btn');
+  if (closeForwardBtn) {
+    closeForwardBtn.onclick = () => {
+      forwardMsgData = null;
+      document.getElementById('forward-modal')?.classList.add('hidden');
+    };
+  }
 
-  document.getElementById('pinned-bar-click').onclick = () => {
-    const pin = getPinnedMessage(getActiveChatId());
-    if (pin && pin.id) scrollToMessage(pin.id);
-  };
+  const unpinBtn = document.getElementById('unpin-btn');
+  if (unpinBtn) {
+    unpinBtn.onclick = async (e) => {
+      e.stopPropagation();
+      const chatId = getActiveChatId();
+      if (!chatId) return;
+      if (currentChatType === 'group') {
+        await sb.from('groups').update({ pinned_msg: null }).eq('id', chatId);
+        await loadGroups();
+      } else {
+        localStorage.removeItem('avibe_pin_' + me.login + '_' + chatId);
+      }
+      renderPinnedBar();
+    };
+  }
+
+  const pinnedBarClick = document.getElementById('pinned-bar-click');
+  if (pinnedBarClick) {
+    pinnedBarClick.onclick = () => {
+      const pin = getPinnedMessage(getActiveChatId());
+      if (pin && pin.id) scrollToMessage(pin.id);
+    };
+  }
 
   const toggleSearchBtn = document.getElementById('toggle-chat-search-btn');
   const searchBar = document.getElementById('chat-search-bar');
   const searchInput = document.getElementById('chat-search-input');
   const searchCount = document.getElementById('chat-search-count');
 
-  toggleSearchBtn.onclick = () => {
-    searchBar.classList.toggle('hidden');
-    if (!searchBar.classList.contains('hidden')) searchInput.focus();
-    else { searchInput.value = ''; searchCount.textContent = ''; document.querySelectorAll('.msg-row.search-match').forEach(el => el.classList.remove('search-match')); }
-  };
-  document.getElementById('close-chat-search-btn').onclick = () => {
-    searchBar.classList.add('hidden');
-    searchInput.value = '';
-    searchCount.textContent = '';
-    document.querySelectorAll('.msg-row.search-match').forEach(el => el.classList.remove('search-match'));
-  };
-  searchInput.oninput = () => {
-    const q = searchInput.value.trim().toLowerCase();
-    let matches = [];
-    document.querySelectorAll('#messages-container .msg-row').forEach(row => {
-      const txt = row.querySelector('.msg-text')?.textContent.toLowerCase() || '';
-      const fileTxt = row.querySelector('.msg-file-name')?.textContent.toLowerCase() || '';
-      const pollTxt = row.querySelector('.poll-question')?.textContent.toLowerCase() || '';
-      if (q && (txt.includes(q) || fileTxt.includes(q) || pollTxt.includes(q))) { row.classList.add('search-match'); matches.push(row); }
-      else row.classList.remove('search-match');
-    });
-    searchCount.textContent = !q ? '' : (matches.length ? ('Найдено: ' + matches.length) : 'Не найдено');
-    if (matches.length) matches[matches.length - 1].scrollIntoView({ behavior: 'smooth', block: 'center' });
-  };
+  if (toggleSearchBtn && searchBar && searchInput && searchCount) {
+    toggleSearchBtn.onclick = () => {
+      searchBar.classList.toggle('hidden');
+      if (!searchBar.classList.contains('hidden')) {
+        searchInput.focus();
+      } else {
+        searchInput.value = '';
+        searchCount.textContent = '';
+        document.querySelectorAll('.msg-row.search-match').forEach(el => el.classList.remove('search-match'));
+      }
+    };
+  }
+
+  const closeChatSearchBtn = document.getElementById('close-chat-search-btn');
+  if (closeChatSearchBtn && searchBar && searchInput && searchCount) {
+    closeChatSearchBtn.onclick = () => {
+      searchBar.classList.add('hidden');
+      searchInput.value = '';
+      searchCount.textContent = '';
+      document.querySelectorAll('.msg-row.search-match').forEach(el => el.classList.remove('search-match'));
+    };
+  }
+
+  if (searchInput && searchCount) {
+    searchInput.oninput = () => {
+      const q = searchInput.value.trim().toLowerCase();
+      const matches = [];
+      document.querySelectorAll('#messages-container .msg-row').forEach(row => {
+        const txt = row.querySelector('.msg-text')?.textContent.toLowerCase() || '';
+        const fileTxt = row.querySelector('.msg-file-name')?.textContent.toLowerCase() || '';
+        const pollTxt = row.querySelector('.poll-question')?.textContent.toLowerCase() || '';
+        if (q && (txt.includes(q) || fileTxt.includes(q) || pollTxt.includes(q))) {
+          row.classList.add('search-match');
+          matches.push(row);
+        } else {
+          row.classList.remove('search-match');
+        }
+      });
+      searchCount.textContent = !q ? '' : (matches.length ? ('Найдено: ' + matches.length) : 'Не найдено');
+      if (matches.length) matches[matches.length - 1].scrollIntoView({ behavior: 'smooth', block: 'center' });
+    };
+  }
 
   const emojiPicker = document.getElementById('emoji-picker');
   const msgIn = document.getElementById('msg-input');
-  emojiPicker.innerHTML = '';
-  EMOJI_LIST.forEach(em => {
-    const b = document.createElement('button');
-    b.type = 'button'; b.className = 'emoji-item'; b.textContent = em;
-    b.onclick = () => { msgIn.value += em; msgIn.focus(); };
-    emojiPicker.appendChild(b);
-  });
-  document.getElementById('emoji-btn').onclick = () => emojiPicker.classList.toggle('hidden');
+  const emojiBtn = document.getElementById('emoji-btn');
+
+  if (emojiPicker && msgIn) {
+    emojiPicker.innerHTML = '';
+    EMOJI_LIST.forEach(em => {
+      const b = document.createElement('button');
+      b.type = 'button';
+      b.className = 'emoji-item';
+      b.textContent = em;
+      b.onclick = () => { msgIn.value += em; msgIn.focus(); };
+      emojiPicker.appendChild(b);
+    });
+  }
+  if (emojiBtn && emojiPicker) {
+    emojiBtn.onclick = () => emojiPicker.classList.toggle('hidden');
+  }
 
   const lightboxModal = document.getElementById('lightbox-modal');
-  document.getElementById('close-lightbox-btn').onclick = () => lightboxModal.classList.add('hidden');
-  lightboxModal.onclick = (e) => { if (e.target === lightboxModal) lightboxModal.classList.add('hidden'); };
+  const closeLightboxBtn = document.getElementById('close-lightbox-btn');
+  if (closeLightboxBtn && lightboxModal) {
+    closeLightboxBtn.onclick = () => lightboxModal.classList.add('hidden');
+  }
+  if (lightboxModal) {
+    lightboxModal.onclick = (e) => { if (e.target === lightboxModal) lightboxModal.classList.add('hidden'); };
+  }
 }
 
 function openLightbox(url) {
-  document.getElementById('lightbox-img').src = url;
-  document.getElementById('lightbox-download').href = url;
-  document.getElementById('lightbox-modal').classList.remove('hidden');
+  const img = document.getElementById('lightbox-img');
+  const dl = document.getElementById('lightbox-download');
+  const modal = document.getElementById('lightbox-modal');
+  if (img) img.src = url;
+  if (dl) dl.href = url;
+  if (modal) modal.classList.remove('hidden');
 }
 
 function setReplyState(msg) {
   const authorObj = usersList.find(u => u.login === msg.sender);
   const authorName = msg.sender === me.login ? 'Вы' : (authorObj ? authorObj.name : msg.sender);
-  const previewText = msg.poll_data ? (msg.poll_data.type === 'checklist' ? '☑️ Чек-лист' : (msg.poll_data.type === 'ttt' ? '🎮 Крестики-нолики' : '📊 ' + msg.poll_data.question)) : (msg.text || (msg.media_type === 'voice' ? '🎤 Голосовое' : (msg.media_type === 'videonote' ? '⭕ Видеокружок' : (msg.file_name || '📎 Медиафайл'))));
+  const previewText = msg.poll_data
+    ? (msg.poll_data.type === 'checklist'
+        ? '☑️ Чек-лист'
+        : (msg.poll_data.type === 'ttt'
+            ? '🎮 Крестики-нолики'
+            : '📊 ' + msg.poll_data.question))
+    : (msg.text || (msg.media_type === 'voice'
+        ? '🎤 Голосовое'
+        : (msg.media_type === 'videonote'
+            ? '⭕ Видеокружок'
+            : (msg.file_name || '📎 Медиафайл'))));
   replyToMsg = { id: msg.id, sender: msg.sender, authorName, text: previewText };
-  document.getElementById('reply-preview-author').textContent = 'Ответ: ' + authorName;
-  document.getElementById('reply-preview-text').textContent = previewText;
-  document.getElementById('reply-preview-bar').classList.remove('hidden');
-  document.getElementById('msg-input').focus();
+  const a = document.getElementById('reply-preview-author');
+  const t = document.getElementById('reply-preview-text');
+  const bar = document.getElementById('reply-preview-bar');
+  if (a) a.textContent = 'Ответ: ' + authorName;
+  if (t) t.textContent = previewText;
+  if (bar) bar.classList.remove('hidden');
+  document.getElementById('msg-input')?.focus();
 }
 
 function clearReplyState() {
   replyToMsg = null;
-  document.getElementById('reply-preview-bar').classList.add('hidden');
+  document.getElementById('reply-preview-bar')?.classList.add('hidden');
 }
 
 function scrollToMessage(msgId) {
@@ -886,23 +1022,46 @@ function scrollToMessage(msgId) {
 function getPinnedMessage(chatId) {
   if (!chatId) return null;
   if (currentChatType === 'group') return groupsList.find(g => g.id === chatId)?.pinned_msg || null;
-  try { const raw = localStorage.getItem('avibe_pin_' + me.login + '_' + chatId); return raw ? JSON.parse(raw) : null; } catch (e) { return null; }
+  try {
+    const raw = localStorage.getItem('avibe_pin_' + me.login + '_' + chatId);
+    return raw ? JSON.parse(raw) : null;
+  } catch (e) { return null; }
 }
 
 function renderPinnedBar() {
   const bar = document.getElementById('pinned-bar');
+  if (!bar) return;
   const pin = getPinnedMessage(getActiveChatId());
-  if (pin && pin.text) { document.getElementById('pinned-bar-text').textContent = pin.text; bar.classList.remove('hidden'); }
-  else bar.classList.add('hidden');
+  const textEl = document.getElementById('pinned-bar-text');
+  if (pin && pin.text) {
+    if (textEl) textEl.textContent = pin.text;
+    bar.classList.remove('hidden');
+  } else {
+    bar.classList.add('hidden');
+  }
 }
 
 async function pinMessage(msg) {
   const chatId = getActiveChatId();
   if (!chatId) return;
-  const label = msg.poll_data ? (msg.poll_data.type === 'checklist' ? '☑️ Чек-лист' : (msg.poll_data.type === 'ttt' ? '🎮 Крестики-нолики' : '📊 ' + msg.poll_data.question)) : (msg.text || (msg.media_type === 'voice' ? '🎤 Голосовое' : (msg.media_type === 'videonote' ? '⭕ Видеокружок' : (msg.file_name || '📎 Медиафайл'))));
+  const label = msg.poll_data
+    ? (msg.poll_data.type === 'checklist'
+        ? '☑️ Чек-лист'
+        : (msg.poll_data.type === 'ttt'
+            ? '🎮 Крестики-нолики'
+            : '📊 ' + msg.poll_data.question))
+    : (msg.text || (msg.media_type === 'voice'
+        ? '🎤 Голосовое'
+        : (msg.media_type === 'videonote'
+            ? '⭕ Видеокружок'
+            : (msg.file_name || '📎 Медиафайл'))));
   const pinPayload = { id: msg.id, text: label };
-  if (currentChatType === 'group') { await sb.from('groups').update({ pinned_msg: pinPayload }).eq('id', chatId); await loadGroups(); }
-  else localStorage.setItem('avibe_pin_' + me.login + '_' + chatId, JSON.stringify(pinPayload));
+  if (currentChatType === 'group') {
+    await sb.from('groups').update({ pinned_msg: pinPayload }).eq('id', chatId);
+    await loadGroups();
+  } else {
+    localStorage.setItem('avibe_pin_' + me.login + '_' + chatId, JSON.stringify(pinPayload));
+  }
   renderPinnedBar();
 }
 
@@ -910,6 +1069,7 @@ function openForwardModal(msg) {
   forwardMsgData = msg;
   const list = document.getElementById('forward-list');
   const modal = document.getElementById('forward-modal');
+  if (!list || !modal) return;
   list.innerHTML = '';
   const writableGroups = groupsList.filter(g => !g.is_channel || g.owner === me.login);
   const targets = [
@@ -919,7 +1079,8 @@ function openForwardModal(msg) {
   ];
   targets.forEach(t => {
     const item = document.createElement('div');
-    item.className = 'forward-item'; item.textContent = t.label;
+    item.className = 'forward-item';
+    item.textContent = t.label;
     item.onclick = async () => {
       const targetChatId = t.type === 'group' ? t.id : getDirectChatId(me.login, t.id);
       const origAuthor = usersList.find(u => u.login === forwardMsgData.sender);
@@ -952,68 +1113,75 @@ function initDmActionsUI() {
   const blockBtn = document.getElementById('block-user-btn');
   const removeBtn = document.getElementById('remove-friend-btn');
 
-  toggleContactBtn.onclick = () => {
-    if (currentChatType !== 'dm' || !currentTarget || currentTarget === me.login) return;
-    if (savedContacts.has(currentTarget)) {
-      savedContacts.delete(currentTarget);
-      toggleContactBtn.textContent = '➕ Добавить в контакты';
-      toggleContactBtn.className = 'primary-btn';
-    } else {
-      savedContacts.add(currentTarget);
-      addContactToList(currentTarget);
-      toggleContactBtn.textContent = '✅ В контактах';
-      toggleContactBtn.className = 'secondary-btn';
-    }
-    saveContactsBook();
-    renderChatsList();
-  };
+  if (toggleContactBtn) {
+    toggleContactBtn.onclick = () => {
+      if (currentChatType !== 'dm' || !currentTarget || currentTarget === me.login) return;
+      if (savedContacts.has(currentTarget)) {
+        savedContacts.delete(currentTarget);
+        toggleContactBtn.textContent = '➕ Добавить в контакты';
+        toggleContactBtn.className = 'primary-btn';
+      } else {
+        savedContacts.add(currentTarget);
+        addContactToList(currentTarget);
+        toggleContactBtn.textContent = '✅ В контактах';
+        toggleContactBtn.className = 'secondary-btn';
+      }
+      saveContactsBook();
+      renderChatsList();
+    };
+  }
 
-  blockBtn.onclick = () => {
-    if (currentChatType !== 'dm' || !currentTarget || currentTarget === me.login) return;
-    if (blockedUsers.has(currentTarget)) {
-      blockedUsers.delete(currentTarget);
-      saveBlockedList();
-      blockBtn.textContent = '🚫 Заблокировать';
-      blockBtn.style.color = '#fbbf24';
-    } else {
-      if (!confirm('Заблокировать пользователя?')) return;
-      blockedUsers.add(currentTarget);
-      saveBlockedList();
-      blockBtn.textContent = '✅ Разблокировать';
-      blockBtn.style.color = '#22c55e';
-    }
-    renderChatsList();
-    updateChatHeader();
-  };
+  if (blockBtn) {
+    blockBtn.onclick = () => {
+      if (currentChatType !== 'dm' || !currentTarget || currentTarget === me.login) return;
+      if (blockedUsers.has(currentTarget)) {
+        blockedUsers.delete(currentTarget);
+        saveBlockedList();
+        blockBtn.textContent = '🚫 Заблокировать';
+        blockBtn.style.color = '#fbbf24';
+      } else {
+        if (!confirm('Заблокировать пользователя?')) return;
+        blockedUsers.add(currentTarget);
+        saveBlockedList();
+        blockBtn.textContent = '✅ Разблокировать';
+        blockBtn.style.color = '#22c55e';
+      }
+      renderChatsList();
+      updateChatHeader();
+    };
+  }
 
-  removeBtn.onclick = async () => {
-    if (currentChatType !== 'dm' || !currentTarget || currentTarget === me.login) return;
-    const targetLogin = currentTarget;
-    if (!confirm('Удалить из друзей и очистить чат?')) return;
-    const chatId = getDirectChatId(me.login, targetLogin);
-    await sb.from('messages').delete().eq('chat_id', chatId);
-    activeContacts.delete(targetLogin);
-    savedContacts.delete(targetLogin);
-    pinnedChats.delete(targetLogin);
-    saveContactsBook();
-    savePinnedChats();
-    localStorage.setItem('avibe_chats_' + me.login, JSON.stringify(Array.from(activeContacts)));
-    delete unreadCounts[targetLogin];
-    delete lastMessagesMap[chatId];
-    document.getElementById('user-info-modal').classList.add('hidden');
-    currentTarget = null;
-    document.getElementById('chat-panel').classList.add('mobile-hidden');
-    document.getElementById('sidebar').classList.remove('mobile-hidden');
-    ['chat-header', 'messages-container', 'chat-input-bar', 'pinned-bar', 'chat-search-bar', 'channel-readonly-banner'].forEach(id => document.getElementById(id).classList.add('hidden'));
-    document.getElementById('empty-chat-screen').classList.remove('hidden');
-    renderChatsList();
-  };
+  if (removeBtn) {
+    removeBtn.onclick = async () => {
+      if (currentChatType !== 'dm' || !currentTarget || currentTarget === me.login) return;
+      const targetLogin = currentTarget;
+      if (!confirm('Удалить из друзей и очистить чат?')) return;
+      const chatId = getDirectChatId(me.login, targetLogin);
+      await sb.from('messages').delete().eq('chat_id', chatId);
+      activeContacts.delete(targetLogin);
+      savedContacts.delete(targetLogin);
+      pinnedChats.delete(targetLogin);
+      saveContactsBook();
+      savePinnedChats();
+      localStorage.setItem('avibe_chats_' + me.login, JSON.stringify(Array.from(activeContacts)));
+      delete unreadCounts[targetLogin];
+      delete lastMessagesMap[chatId];
+      document.getElementById('user-info-modal')?.classList.add('hidden');
+      currentTarget = null;
+      document.getElementById('chat-panel')?.classList.add('mobile-hidden');
+      document.getElementById('sidebar')?.classList.remove('mobile-hidden');
+      ['chat-header', 'messages-container', 'chat-input-bar', 'pinned-bar', 'chat-search-bar', 'channel-readonly-banner'].forEach(id => document.getElementById(id)?.classList.add('hidden'));
+      document.getElementById('empty-chat-screen')?.classList.remove('hidden');
+      renderChatsList();
+    };
+  }
 }
 
 function initUpdatesModal() {
   const btn = document.getElementById('open-updates-btn');
   const modal = document.getElementById('updates-modal');
   const listEl = document.getElementById('updates-list');
+  if (!btn || !modal || !listEl) return;
   btn.textContent = APP_VERSION;
   listEl.innerHTML = '';
   APP_UPDATES.forEach(u => {
@@ -1030,7 +1198,8 @@ function initUpdatesModal() {
     listEl.appendChild(wrap);
   });
   btn.onclick = () => modal.classList.remove('hidden');
-  document.getElementById('close-updates-btn').onclick = () => modal.classList.add('hidden');
+  const closeBtn = document.getElementById('close-updates-btn');
+  if (closeBtn) closeBtn.onclick = () => modal.classList.add('hidden');
 }
 
 function renderGroupContactsPicker() {
@@ -1050,7 +1219,7 @@ function renderGroupContactsPicker() {
     cb.value = u.login;
     cb.className = 'group-pick-cb';
     const span = document.createElement('span');
-    span.textContent = u.name + (u.uid ? ' (#' + u.uid + ')' : '');
+    span.textContent = (u.name || u.login) + (u.uid ? ' (#' + u.uid + ')' : '');
     label.appendChild(cb);
     label.appendChild(span);
     picker.appendChild(label);
@@ -1059,94 +1228,111 @@ function renderGroupContactsPicker() {
 
 function initGroupsUI() {
   const modal = document.getElementById('create-group-modal');
-  document.getElementById('open-create-group-btn').onclick = async () => {
-    await loadAllUsers();
-    renderGroupContactsPicker();
-    modal.classList.remove('hidden');
-  };
-  document.getElementById('close-create-group-btn').onclick = () => modal.classList.add('hidden');
+  const openCreateGroupBtn = document.getElementById('open-create-group-btn');
+  const closeCreateGroupBtn = document.getElementById('close-create-group-btn');
+  const confirmCreateGroupBtn = document.getElementById('confirm-create-group-btn');
 
-  document.getElementById('confirm-create-group-btn').onclick = async () => {
-    const isChannel = document.getElementById('community-type-select').value === 'channel';
-    const name = document.getElementById('group-name-input').value.trim();
-    const description = document.getElementById('group-desc-input').value.trim();
-    const rawIds = document.getElementById('group-members-input').value.trim();
-    if (!name) return alert('Введите название');
-    const memberLogins = [me.login];
-
-    document.querySelectorAll('.group-pick-cb:checked').forEach(cb => {
-      if (cb.value && !memberLogins.includes(cb.value)) memberLogins.push(cb.value);
-    });
-
-    if (rawIds) {
-      rawIds.split(',').forEach(part => {
-        const cleanId = part.trim().replace(/^#/, '');
-        const found = usersList.find(u => u.uid === cleanId);
-        if (found && !memberLogins.includes(found.login)) memberLogins.push(found.login);
-      });
-    }
-    const group = {
-      id: 'grp_' + Date.now().toString(36) + Math.random().toString(36).slice(2, 5),
-      name, description, is_channel: isChannel, owner: me.login, members: memberLogins, created_at: Date.now()
+  if (openCreateGroupBtn && modal) {
+    openCreateGroupBtn.onclick = async () => {
+      await loadAllUsers();
+      renderGroupContactsPicker();
+      modal.classList.remove('hidden');
     };
-    const { error } = await sb.from('groups').insert([group]);
-    if (error) return alert('Ошибка: ' + error.message);
-    document.getElementById('group-name-input').value = '';
-    document.getElementById('group-desc-input').value = '';
-    document.getElementById('group-members-input').value = '';
-    modal.classList.add('hidden');
-    await loadGroups();
-    selectChat(group.id, 'group');
-  };
+  }
+  if (closeCreateGroupBtn && modal) closeCreateGroupBtn.onclick = () => modal.classList.add('hidden');
 
-  document.getElementById('add-member-btn').onclick = async () => {
-    if (currentChatType !== 'group') return;
-    const cleanId = document.getElementById('add-member-uid-input').value.trim().replace(/^#/, '');
-    const found = usersList.find(u => u.uid === cleanId);
-    if (!found) return alert('Пользователь не найден');
-    const grp = groupsList.find(g => g.id === currentTarget);
-    if (!grp) return;
-    const members = Array.isArray(grp.members) ? grp.members.slice() : [me.login];
-    if (members.includes(found.login)) return alert('Уже в списке');
-    members.push(found.login);
-    await sb.from('groups').update({ members }).eq('id', grp.id);
-    document.getElementById('add-member-uid-input').value = '';
-    await loadGroups();
-    updateChatHeader();
-    alert('Добавлен: ' + found.name);
-  };
+  if (confirmCreateGroupBtn) {
+    confirmCreateGroupBtn.onclick = async () => {
+      const isChannel = document.getElementById('community-type-select').value === 'channel';
+      const name = document.getElementById('group-name-input').value.trim();
+      const description = document.getElementById('group-desc-input').value.trim();
+      const rawIds = document.getElementById('group-members-input').value.trim();
+      if (!name) return alert('Введите название');
+      const memberLogins = [me.login];
 
-  document.getElementById('delete-group-btn').onclick = async () => {
-    const grp = groupsList.find(g => g.id === currentTarget);
-    if (!grp || !confirm('Удалить «' + grp.name + '» навсегда?')) return;
-    await sb.from('messages').delete().eq('chat_id', grp.id);
-    await sb.from('groups').delete().eq('id', grp.id);
-    pinnedChats.delete(grp.id);
-    savePinnedChats();
-    document.getElementById('user-info-modal').classList.add('hidden');
-    currentTarget = null;
-    document.getElementById('chat-panel').classList.add('mobile-hidden');
-    document.getElementById('sidebar').classList.remove('mobile-hidden');
-    ['chat-header', 'messages-container', 'chat-input-bar', 'pinned-bar', 'chat-search-bar', 'channel-readonly-banner'].forEach(id => document.getElementById(id).classList.add('hidden'));
-    document.getElementById('empty-chat-screen').classList.remove('hidden');
-    await loadGroups();
-  };
+      document.querySelectorAll('.group-pick-cb:checked').forEach(cb => {
+        if (cb.value && !memberLogins.includes(cb.value)) memberLogins.push(cb.value);
+      });
 
-  document.getElementById('leave-group-btn').onclick = async () => {
-    const grp = groupsList.find(g => g.id === currentTarget);
-    if (!grp || !confirm('Выйти из «' + grp.name + '»?')) return;
-    const members = (grp.members || []).filter(l => l !== me.login);
-    await sb.from('groups').update({ members }).eq('id', grp.id);
-    pinnedChats.delete(grp.id);
-    savePinnedChats();
-    document.getElementById('user-info-modal').classList.add('hidden');
-    currentTarget = null;
-    document.getElementById('chat-panel').classList.add('mobile-hidden');
-    document.getElementById('sidebar').classList.remove('mobile-hidden');
-    ['chat-header', 'messages-container', 'chat-input-bar', 'pinned-bar', 'chat-search-bar', 'channel-readonly-banner'].forEach(id => document.getElementById(id).classList.add('hidden'));
-    document.getElementById('empty-chat-screen').classList.remove('hidden');
-    await loadGroups();
-  };
+      if (rawIds) {
+        rawIds.split(',').forEach(part => {
+          const cleanId = part.trim().replace(/^#/, '');
+          const found = usersList.find(u => u.uid === cleanId);
+          if (found && !memberLogins.includes(found.login)) memberLogins.push(found.login);
+        });
+      }
+      const group = {
+        id: 'grp_' + Date.now().toString(36) + Math.random().toString(36).slice(2, 5),
+        name, description, is_channel: isChannel, owner: me.login, members: memberLogins, created_at: Date.now()
+      };
+      const { error } = await sb.from('groups').insert([group]);
+      if (error) return alert('Ошибка: ' + error.message);
+      document.getElementById('group-name-input').value = '';
+      document.getElementById('group-desc-input').value = '';
+      document.getElementById('group-members-input').value = '';
+      modal?.classList.add('hidden');
+      await loadGroups();
+      selectChat(group.id, 'group');
+    };
+  }
+
+  const addMemberBtn = document.getElementById('add-member-btn');
+  if (addMemberBtn) {
+    addMemberBtn.onclick = async () => {
+      if (currentChatType !== 'group') return;
+      const cleanId = document.getElementById('add-member-uid-input').value.trim().replace(/^#/, '');
+      const found = usersList.find(u => u.uid === cleanId);
+      if (!found) return alert('Пользователь не найден');
+      const grp = groupsList.find(g => g.id === currentTarget);
+      if (!grp) return;
+      const members = Array.isArray(grp.members) ? grp.members.slice() : [me.login];
+      if (members.includes(found.login)) return alert('Уже в списке');
+      members.push(found.login);
+      await sb.from('groups').update({ members }).eq('id', grp.id);
+      document.getElementById('add-member-uid-input').value = '';
+      await loadGroups();
+      updateChatHeader();
+      alert('Добавлен: ' + found.name);
+    };
+  }
+
+  const deleteGroupBtn = document.getElementById('delete-group-btn');
+  if (deleteGroupBtn) {
+    deleteGroupBtn.onclick = async () => {
+      const grp = groupsList.find(g => g.id === currentTarget);
+      if (!grp || !confirm('Удалить «' + grp.name + '» навсегда?')) return;
+      await sb.from('messages').delete().eq('chat_id', grp.id);
+      await sb.from('groups').delete().eq('id', grp.id);
+      pinnedChats.delete(grp.id);
+      savePinnedChats();
+      document.getElementById('user-info-modal')?.classList.add('hidden');
+      currentTarget = null;
+      document.getElementById('chat-panel')?.classList.add('mobile-hidden');
+      document.getElementById('sidebar')?.classList.remove('mobile-hidden');
+      ['chat-header', 'messages-container', 'chat-input-bar', 'pinned-bar', 'chat-search-bar', 'channel-readonly-banner'].forEach(id => document.getElementById(id)?.classList.add('hidden'));
+      document.getElementById('empty-chat-screen')?.classList.remove('hidden');
+      await loadGroups();
+    };
+  }
+
+  const leaveGroupBtn = document.getElementById('leave-group-btn');
+  if (leaveGroupBtn) {
+    leaveGroupBtn.onclick = async () => {
+      const grp = groupsList.find(g => g.id === currentTarget);
+      if (!grp || !confirm('Выйти из «' + grp.name + '»?')) return;
+      const members = (grp.members || []).filter(l => l !== me.login);
+      await sb.from('groups').update({ members }).eq('id', grp.id);
+      pinnedChats.delete(grp.id);
+      savePinnedChats();
+      document.getElementById('user-info-modal')?.classList.add('hidden');
+      currentTarget = null;
+      document.getElementById('chat-panel')?.classList.add('mobile-hidden');
+      document.getElementById('sidebar')?.classList.remove('mobile-hidden');
+      ['chat-header', 'messages-container', 'chat-input-bar', 'pinned-bar', 'chat-search-bar', 'channel-readonly-banner'].forEach(id => document.getElementById(id)?.classList.add('hidden'));
+      document.getElementById('empty-chat-screen')?.classList.remove('hidden');
+      await loadGroups();
+    };
+  }
 }
 
 function initStoriesUI() {
@@ -1161,7 +1347,7 @@ function initStoriesUI() {
     };
   });
 
-  if (fileIn) {
+  if (fileIn && prevImg) {
     fileIn.onchange = async (e) => {
       const file = e.target.files?.[0];
       if (!file) return;
@@ -1174,34 +1360,42 @@ function initStoriesUI() {
     };
   }
 
-  document.getElementById('close-add-story-btn').onclick = () => {
-    addModal.classList.add('hidden');
-    pendingStoryImg = '';
-    prevImg.src = '';
-    prevImg.classList.add('hidden');
-    document.getElementById('story-text-input').value = '';
-  };
-
-  document.getElementById('publish-story-btn').onclick = async () => {
-    const text = document.getElementById('story-text-input').value.trim();
-    if (!text && !pendingStoryImg) return alert('Добавьте фото или текст истории');
-    const story = {
-      id: 'st_' + Date.now().toString(36) + Math.random().toString(36).slice(2, 5),
-      author: me.login,
-      text,
-      media_url: pendingStoryImg || '',
-      bg: selectedStoryBg,
-      created_at: Date.now()
+  const closeAddStoryBtn = document.getElementById('close-add-story-btn');
+  if (closeAddStoryBtn) {
+    closeAddStoryBtn.onclick = () => {
+      addModal?.classList.add('hidden');
+      pendingStoryImg = '';
+      if (prevImg) { prevImg.src = ''; prevImg.classList.add('hidden'); }
+      const stInput = document.getElementById('story-text-input');
+      if (stInput) stInput.value = '';
     };
-    const { error } = await sb.from('stories').insert([story]);
-    if (error) return alert('Ошибка публикации истории: ' + error.message);
-    document.getElementById('close-add-story-btn').click();
-    await loadStories();
-  };
+  }
 
-  document.getElementById('close-view-story-btn').onclick = () => {
-    viewModal.classList.add('hidden');
-  };
+  const publishStoryBtn = document.getElementById('publish-story-btn');
+  if (publishStoryBtn) {
+    publishStoryBtn.onclick = async () => {
+      const stInput = document.getElementById('story-text-input');
+      const text = stInput ? stInput.value.trim() : '';
+      if (!text && !pendingStoryImg) return alert('Добавьте фото или текст истории');
+      const story = {
+        id: 'st_' + Date.now().toString(36) + Math.random().toString(36).slice(2, 5),
+        author: me.login,
+        text,
+        media_url: pendingStoryImg || '',
+        bg: selectedStoryBg,
+        created_at: Date.now()
+      };
+      const { error } = await sb.from('stories').insert([story]);
+      if (error) return alert('Ошибка публикации истории: ' + error.message);
+      document.getElementById('close-add-story-btn')?.click();
+      await loadStories();
+    };
+  }
+
+  const closeViewStoryBtn = document.getElementById('close-view-story-btn');
+  if (closeViewStoryBtn && viewModal) {
+    closeViewStoryBtn.onclick = () => viewModal.classList.add('hidden');
+  }
 }
 
 async function loadStories() {
@@ -1217,20 +1411,23 @@ async function loadStories() {
   addChip.innerHTML = '<div class="story-ring">+</div><div class="story-name">Моя история</div>';
   addChip.onclick = () => {
     pendingStoryImg = '';
-    document.getElementById('story-preview-img').classList.add('hidden');
-    document.getElementById('story-text-input').value = '';
-    document.getElementById('add-story-modal').classList.remove('hidden');
+    document.getElementById('story-preview-img')?.classList.add('hidden');
+    const stInput = document.getElementById('story-text-input');
+    if (stInput) stInput.value = '';
+    document.getElementById('add-story-modal')?.classList.remove('hidden');
   };
   bar.appendChild(addChip);
 
   storiesList.forEach(st => {
     if (blockedUsers.has(st.author)) return;
     const u = usersList.find(x => x.login === st.author);
-    const authorName = st.author === me.login ? 'Вы' : (u ? u.name : st.author);
+    const authorName = st.author === me.login ? 'Вы' : (u ? (u.name || u.login) : st.author);
     const chip = document.createElement('div');
     chip.className = 'story-item';
-    chip.innerHTML = '<div class="story-ring">' + authorName.charAt(0).toUpperCase() + '</div><div class="story-name"></div>';
-    chip.querySelector('.story-name').textContent = authorName;
+    const letter = (authorName || 'U').charAt(0).toUpperCase();
+    chip.innerHTML = '<div class="story-ring">' + letter + '</div><div class="story-name"></div>';
+    const nameEl = chip.querySelector('.story-name');
+    if (nameEl) nameEl.textContent = authorName;
     chip.onclick = () => openStoryViewer(st, authorName);
     bar.appendChild(chip);
   });
@@ -1243,32 +1440,38 @@ function openStoryViewer(st, authorName) {
   const txt = document.getElementById('story-viewer-text');
   const delBtn = document.getElementById('delete-story-btn');
 
-  bg.style.background = st.bg || 'linear-gradient(135deg, #2563eb, #7c3aed)';
-  document.getElementById('story-viewer-author').textContent = authorName;
-  document.getElementById('story-viewer-time').textContent = new Date(st.created_at).toLocaleTimeString('ru-RU', { hour: '2-digit', minute: '2-digit' });
+  if (bg) bg.style.background = st.bg || 'linear-gradient(135deg, #2563eb, #7c3aed)';
+  const authorEl = document.getElementById('story-viewer-author');
+  if (authorEl) authorEl.textContent = authorName;
+  const timeEl = document.getElementById('story-viewer-time');
+  if (timeEl) timeEl.textContent = new Date(st.created_at).toLocaleTimeString('ru-RU', { hour: '2-digit', minute: '2-digit' });
 
-  if (st.media_url) {
-    img.src = st.media_url;
-    img.classList.remove('hidden');
-  } else {
-    img.src = '';
-    img.classList.add('hidden');
+  if (img) {
+    if (st.media_url) {
+      img.src = st.media_url;
+      img.classList.remove('hidden');
+    } else {
+      img.src = '';
+      img.classList.add('hidden');
+    }
   }
-  txt.textContent = st.text || '';
+  if (txt) txt.textContent = st.text || '';
 
-  if (st.author === me.login) {
-    delBtn.classList.remove('hidden');
-    delBtn.onclick = async () => {
-      if (!confirm('Удалить эту историю?')) return;
-      await sb.from('stories').delete().eq('id', st.id);
-      modal.classList.add('hidden');
-      await loadStories();
-    };
-  } else {
-    delBtn.classList.add('hidden');
+  if (delBtn) {
+    if (st.author === me.login) {
+      delBtn.classList.remove('hidden');
+      delBtn.onclick = async () => {
+        if (!confirm('Удалить эту историю?')) return;
+        await sb.from('stories').delete().eq('id', st.id);
+        modal?.classList.add('hidden');
+        await loadStories();
+      };
+    } else {
+      delBtn.classList.add('hidden');
+    }
   }
 
-  modal.classList.remove('hidden');
+  modal?.classList.remove('hidden');
 }
 
 function addContactToList(login) {
@@ -1301,10 +1504,14 @@ function getActiveChatId() {
 }
 
 async function handleAuth() {
-  const login = document.getElementById('login-input').value.trim().toLowerCase();
-  const pass = document.getElementById('pass-input').value.trim();
+  const loginInput = document.getElementById('login-input');
+  const passInput = document.getElementById('pass-input');
   const errEl = document.getElementById('auth-error');
   const btn = document.getElementById('auth-btn');
+  if (!loginInput || !passInput || !errEl || !btn) return;
+
+  const login = loginInput.value.trim().toLowerCase();
+  const pass = passInput.value.trim();
   errEl.textContent = '';
 
   if (login.length < 3) { errEl.textContent = 'Логин должен быть от 3 символов'; return; }
@@ -1358,8 +1565,8 @@ async function handleAuth() {
 }
 
 async function enterApp() {
-  document.getElementById('auth-screen').classList.add('hidden');
-  document.getElementById('app-screen').classList.remove('hidden');
+  document.getElementById('auth-screen')?.classList.add('hidden');
+  document.getElementById('app-screen')?.classList.remove('hidden');
 
   try {
     activeContacts = new Set(JSON.parse(localStorage.getItem('avibe_chats_' + me.login) || '[]'));
@@ -1392,10 +1599,13 @@ async function enterApp() {
 function renderMyMiniProfile() {
   if (!me) return;
   const st = me.status_emoji ? (' ' + me.status_emoji) : '';
-  document.getElementById('my-name-display').textContent = (me.name || me.login) + st;
-  document.getElementById('my-bio-display').textContent = 'ID: #' + (me.uid || '-----') + ' • ' + (me.bio || '');
+  const nameEl = document.getElementById('my-name-display');
+  if (nameEl) nameEl.textContent = (me.name || me.login) + st;
+  const bioEl = document.getElementById('my-bio-display');
+  if (bioEl) bioEl.textContent = 'ID: #' + (me.uid || '-----') + ' • ' + (me.bio || '');
   const avImg = document.getElementById('my-avatar-mini');
   const avFb = document.getElementById('my-avatar-fallback');
+  if (!avImg || !avFb) return;
   if (me.avatar_url) {
     avImg.src = me.avatar_url;
     avImg.classList.remove('hidden');
@@ -1472,12 +1682,12 @@ function renderChatsList() {
     : groupsList;
 
   visibleGroups.forEach(g => {
-    if (q && !g.name.toLowerCase().includes(q) && !g.id.toLowerCase().includes(q)) return;
+    if (q && !(g.name || '').toLowerCase().includes(q) && !(g.id || '').toLowerCase().includes(q)) return;
     const last = lastMessagesMap[g.id];
     items.push({
       id: g.id,
       type: 'group',
-      name: (g.is_channel ? '📢 ' : '👥 ') + g.name,
+      name: (g.is_channel ? '📢 ' : '👥 ') + (g.name || 'Группа'),
       sub: last ? (last.text || '[Медиа]') : (g.description || (g.is_channel ? 'Канал' : 'Группа')),
       avatar: '',
       pinned: pinnedChats.has(g.id),
@@ -1488,7 +1698,8 @@ function renderChatsList() {
   usersList.forEach(u => {
     if (u.login === me.login) return;
     const isKnown = activeContacts.has(u.login) || savedContacts.has(u.login);
-    const matchesSearch = q && ((u.uid && u.uid.includes(q)) || u.name.toLowerCase().includes(q) || u.login.includes(q));
+    const uname = (u.name || u.login || '').toLowerCase();
+    const matchesSearch = q && ((u.uid && u.uid.includes(q)) || uname.includes(q) || (u.login || '').includes(q));
     if (!isKnown && !matchesSearch) return;
     if (q && !matchesSearch) return;
 
@@ -1498,7 +1709,7 @@ function renderChatsList() {
     items.push({
       id: u.login,
       type: 'dm',
-      name: u.name + st + (blockedUsers.has(u.login) ? ' 🚫' : ''),
+      name: (u.name || u.login) + st + (blockedUsers.has(u.login) ? ' 🚫' : ''),
       sub: last ? (last.text || '[Медиа]') : ('ID: #' + (u.uid || '-----')),
       avatar: u.avatar_url || '',
       online: u.online,
@@ -1549,11 +1760,11 @@ async function selectChat(targetId, type = 'dm') {
   unreadCounts[targetId] = 0;
   clearReplyState();
 
-  document.getElementById('empty-chat-screen').classList.add('hidden');
-  document.getElementById('chat-header').classList.remove('hidden');
-  document.getElementById('messages-container').classList.remove('hidden');
-  document.getElementById('sidebar').classList.add('mobile-hidden');
-  document.getElementById('chat-panel').classList.remove('mobile-hidden');
+  document.getElementById('empty-chat-screen')?.classList.add('hidden');
+  document.getElementById('chat-header')?.classList.remove('hidden');
+  document.getElementById('messages-container')?.classList.remove('hidden');
+  document.getElementById('sidebar')?.classList.add('mobile-hidden');
+  document.getElementById('chat-panel')?.classList.remove('mobile-hidden');
 
   if (type === 'dm' && targetId !== me.login) {
     addContactToList(targetId);
@@ -1588,6 +1799,8 @@ function updateChatHeader() {
 
   pinChatBtn?.classList.toggle('pinned-active', pinnedChats.has(currentTarget));
 
+  if (!titleEl || !statusEl || !avImg || !avFb || !audioBtn || !videoBtn || !inputBar || !readonlyBanner) return;
+
   if (currentChatType === 'group') {
     const grp = groupsList.find(g => g.id === currentTarget) || allCommunities.find(g => g.id === currentTarget);
     titleEl.textContent = grp ? grp.name : 'Группа';
@@ -1617,7 +1830,7 @@ function updateChatHeader() {
   } else {
     const u = usersList.find(x => x.login === currentTarget);
     const st = u?.status_emoji ? (' ' + u.status_emoji) : '';
-    titleEl.textContent = (u ? u.name : currentTarget) + st;
+    titleEl.textContent = (u ? (u.name || u.login) : currentTarget) + st;
     const isBlocked = blockedUsers.has(currentTarget);
     statusEl.textContent = isBlocked ? '🚫 Заблокирован' : (u?.online ? 'в сети' : 'не в сети');
     if (u?.avatar_url) {
@@ -1627,7 +1840,7 @@ function updateChatHeader() {
     } else {
       avImg.classList.add('hidden');
       avFb.classList.remove('hidden');
-      avFb.textContent = (u?.name || currentTarget).charAt(0).toUpperCase();
+      avFb.textContent = (u?.name || currentTarget || 'U').charAt(0).toUpperCase();
     }
     audioBtn.classList.toggle('hidden', isBlocked);
     videoBtn.classList.toggle('hidden', isBlocked);
@@ -1726,7 +1939,7 @@ function buildMessageEl(msg) {
     const author = usersList.find(u => u.login === msg.sender);
     const authorEl = document.createElement('div');
     authorEl.className = 'msg-sender-name';
-    authorEl.textContent = author ? author.name : msg.sender;
+    authorEl.textContent = author ? (author.name || author.login) : msg.sender;
     bubble.appendChild(authorEl);
   }
 
@@ -1786,6 +1999,8 @@ function buildMessageEl(msg) {
         if (vModal && vVid) {
           vVid.src = msg.media_url;
           vVid.muted = false;
+          const dl = document.getElementById('vnote-viewer-download');
+          if (dl) dl.href = msg.media_url;
           vModal.classList.remove('hidden');
           vVid.play().catch(() => {});
         } else {
@@ -1995,179 +2210,225 @@ window.editMessage = async (id) => {
 function initProfileAndChatUI() {
   const sendBtn = document.getElementById('send-btn');
   const msgInput = document.getElementById('msg-input');
-  const sendTextMsg = async () => {
-    const txt = msgInput.value.trim();
-    if (!txt) return;
-    msgInput.value = '';
-    if (await createMessage({ text: txt })) playSound('send');
-  };
-  sendBtn.onclick = sendTextMsg;
-  msgInput.onkeydown = (e) => { if (e.key === 'Enter') sendTextMsg(); };
+  if (sendBtn && msgInput) {
+    const sendTextMsg = async () => {
+      const txt = msgInput.value.trim();
+      if (!txt) return;
+      msgInput.value = '';
+      if (await createMessage({ text: txt })) playSound('send');
+    };
+    sendBtn.onclick = sendTextMsg;
+    msgInput.onkeydown = (e) => { if (e.key === 'Enter') sendTextMsg(); };
+  }
 
-  document.getElementById('search-input').oninput = renderChatsList;
+  const searchInput = document.getElementById('search-input');
+  if (searchInput) searchInput.oninput = renderChatsList;
 
-  document.getElementById('back-btn').onclick = () => {
-    currentTarget = null;
-    document.getElementById('chat-panel').classList.add('mobile-hidden');
-    document.getElementById('sidebar').classList.remove('mobile-hidden');
-    renderChatsList();
-  };
+  const backBtn = document.getElementById('back-btn');
+  if (backBtn) {
+    backBtn.onclick = () => {
+      currentTarget = null;
+      document.getElementById('chat-panel')?.classList.add('mobile-hidden');
+      document.getElementById('sidebar')?.classList.remove('mobile-hidden');
+      renderChatsList();
+    };
+  }
 
-  document.getElementById('media-input').onchange = async (e) => {
-    document.getElementById('extra-tools-menu').classList.add('hidden');
-    const file = e.target.files?.[0];
-    if (!file) return;
-    const isImg = file.type.startsWith('image/');
-    const url = await uploadFile(file, file.name);
-    if (url && await createMessage({ mediaUrl: url, mediaType: isImg ? 'image' : 'file', fileName: file.name })) playSound('send');
-    e.target.value = '';
-  };
+  const mediaInput = document.getElementById('media-input');
+  if (mediaInput) {
+    mediaInput.onchange = async (e) => {
+      document.getElementById('extra-tools-menu')?.classList.add('hidden');
+      const file = e.target.files?.[0];
+      if (!file) return;
+      const isImg = file.type.startsWith('image/');
+      const url = await uploadFile(file, file.name);
+      if (url && await createMessage({ mediaUrl: url, mediaType: isImg ? 'image' : 'file', fileName: file.name })) playSound('send');
+      e.target.value = '';
+    };
+  }
 
   const recBtn = document.getElementById('record-btn');
   const recBanner = document.getElementById('recording-banner');
-  recBtn.onclick = async () => {
-    if (!currentTarget) return;
-    if (!mediaRecorder || mediaRecorder.state === 'inactive') {
-      try {
-        const stream = await navigator.mediaDevices.getUserMedia({ audio: true });
-        audioChunks = [];
-        mediaRecorder = new MediaRecorder(stream);
-        mediaRecorder.ondataavailable = (e) => { if (e.data.size > 0) audioChunks.push(e.data); };
-        mediaRecorder.onstop = async () => {
-          stream.getTracks().forEach(t => t.stop());
-          recBanner.classList.add('hidden');
-          const blob = new Blob(audioChunks, { type: 'audio/webm' });
-          if (blob.size > 0) {
-            const url = await uploadFile(blob, 'voice.webm');
-            if (url && await createMessage({ mediaUrl: url, mediaType: 'voice', fileName: 'voice.webm' })) playSound('send');
-          }
-        };
-        mediaRecorder.start();
-        recBanner.classList.remove('hidden');
-      } catch (err) {
-        alert('Нет доступа к микрофону: ' + err.message);
+  if (recBtn && recBanner) {
+    recBtn.onclick = async () => {
+      if (!currentTarget) return;
+      if (!mediaRecorder || mediaRecorder.state === 'inactive') {
+        try {
+          const stream = await navigator.mediaDevices.getUserMedia({ audio: true });
+          audioChunks = [];
+          mediaRecorder = new MediaRecorder(stream);
+          mediaRecorder.ondataavailable = (e) => { if (e.data.size > 0) audioChunks.push(e.data); };
+          mediaRecorder.onstop = async () => {
+            stream.getTracks().forEach(t => t.stop());
+            recBanner.classList.add('hidden');
+            const blob = new Blob(audioChunks, { type: 'audio/webm' });
+            if (blob.size > 0) {
+              const url = await uploadFile(blob, 'voice.webm');
+              if (url && await createMessage({ mediaUrl: url, mediaType: 'voice', fileName: 'voice.webm' })) playSound('send');
+            }
+          };
+          mediaRecorder.start();
+          recBanner.classList.remove('hidden');
+        } catch (err) {
+          alert('Нет доступа к микрофону: ' + err.message);
+        }
+      } else {
+        mediaRecorder.stop();
       }
-    } else {
-      mediaRecorder.stop();
-    }
-  };
+    };
+  }
 
   const profModal = document.getElementById('profile-modal');
-  document.getElementById('open-profile-btn').onclick = () => {
-    pendingAvatarUrl = me.avatar_url || '';
-    const prev = document.getElementById('edit-avatar-preview');
-    if (pendingAvatarUrl) { prev.src = pendingAvatarUrl; prev.classList.remove('hidden'); }
-    else prev.classList.add('hidden');
-    document.getElementById('my-uid-badge').textContent = 'Ваш ID: #' + (me.uid || '-----');
-    document.getElementById('status-emoji-select').value = me.status_emoji || '';
-    document.getElementById('theme-select').value = localStorage.getItem('avibe_theme') || 'default';
-    document.getElementById('wallpaper-select').value = localStorage.getItem('avibe_wallpaper') || 'none';
-    document.getElementById('edit-name').value = me.name || '';
-    document.getElementById('edit-bio').value = me.bio || '';
-    document.getElementById('edit-pin').value = localStorage.getItem('avibe_pin_' + me.login) || '';
-    document.getElementById('edit-new-password').value = '';
-    profModal.classList.remove('hidden');
-  };
-  document.getElementById('close-profile-btn').onclick = () => profModal.classList.add('hidden');
-
-  document.getElementById('avatar-file-input').onchange = async (e) => {
-    const f = e.target.files?.[0];
-    if (!f) return;
-    const url = await uploadFile(f, f.name);
-    if (url) {
-      pendingAvatarUrl = url;
+  const openProfileBtn = document.getElementById('open-profile-btn');
+  if (openProfileBtn && profModal) {
+    openProfileBtn.onclick = () => {
+      pendingAvatarUrl = me.avatar_url || '';
       const prev = document.getElementById('edit-avatar-preview');
-      prev.src = url;
-      prev.classList.remove('hidden');
-    }
-  };
-
-  document.getElementById('save-profile-btn').onclick = async () => {
-    const name = document.getElementById('edit-name').value.trim() || me.login;
-    const bio = document.getElementById('edit-bio').value.trim();
-    const status_emoji = document.getElementById('status-emoji-select').value;
-    const theme = document.getElementById('theme-select').value;
-    const wallpaper = document.getElementById('wallpaper-select').value;
-    const pin = document.getElementById('edit-pin').value.trim();
-    const newPass = document.getElementById('edit-new-password').value.trim();
-
-    if (pin && (!/^\d{4}$/.test(pin))) return alert('PIN-код должен состоять ровно из 4 цифр');
-    if (newPass && newPass.length < 4) return alert('Новый пароль должен быть от 4 символов');
-
-    const updates = { name, bio, status_emoji, avatar_url: pendingAvatarUrl };
-    if (newPass) updates.password = newPass;
-
-    const { error } = await sb.from('users').update(updates).eq('login', me.login);
-    if (error) return alert('Ошибка сохранения профиля: ' + error.message);
-
-    Object.assign(me, updates);
-    localStorage.setItem('avibe_user', JSON.stringify(me));
-    if (pin) localStorage.setItem('avibe_pin_' + me.login, pin);
-    else localStorage.removeItem('avibe_pin_' + me.login);
-
-    applyTheme(theme);
-    applyWallpaper(wallpaper);
-    renderMyMiniProfile();
-    profModal.classList.add('hidden');
-  };
-
-  document.getElementById('logout-btn').onclick = async () => {
-    await sb.from('users').update({ online: false }).eq('login', me.login);
-    localStorage.removeItem('avibe_user');
-    location.reload();
-  };
-
-  document.getElementById('chat-header-clickable').onclick = () => {
-    if (!currentTarget) return;
-    const infoModal = document.getElementById('user-info-modal');
-    const dmBox = document.getElementById('dm-actions-box');
-    const grpBox = document.getElementById('group-add-member-box');
-    const vAv = document.getElementById('view-user-avatar');
-    const vFb = document.getElementById('view-user-fallback');
-
-    if (currentChatType === 'group') {
-      const grp = groupsList.find(g => g.id === currentTarget) || allCommunities.find(g => g.id === currentTarget);
-      if (!grp) return;
-      dmBox.classList.add('hidden');
-      grpBox.classList.remove('hidden');
-      vAv.classList.add('hidden');
-      vFb.classList.remove('hidden');
-      vFb.textContent = grp.name.charAt(0).toUpperCase();
-      document.getElementById('view-user-name').textContent = grp.name;
-      const isOwner = grp.owner === me.login;
-      document.getElementById('add-member-row').classList.toggle('hidden', !isOwner);
-      document.getElementById('delete-group-btn').classList.toggle('hidden', !isOwner);
-      document.getElementById('leave-group-btn').classList.toggle('hidden', isOwner);
-    } else if (currentTarget !== me.login) {
-      const u = usersList.find(x => x.login === currentTarget);
-      if (!u) return;
-      grpBox.classList.add('hidden');
-      dmBox.classList.remove('hidden');
-      if (u.avatar_url) { vAv.src = u.avatar_url; vAv.classList.remove('hidden'); vFb.classList.add('hidden'); }
-      else { vAv.classList.add('hidden'); vFb.classList.remove('hidden'); vFb.textContent = u.name.charAt(0).toUpperCase(); }
-      document.getElementById('view-user-name').textContent = u.name + ' (#' + (u.uid || '-----') + ')';
-      const toggleContactBtn = document.getElementById('toggle-contact-btn');
-      if (savedContacts.has(u.login)) {
-        toggleContactBtn.textContent = '✅ В контактах';
-        toggleContactBtn.className = 'secondary-btn';
-      } else {
-        toggleContactBtn.textContent = '➕ Добавить в контакты';
-        toggleContactBtn.className = 'primary-btn';
+      if (prev) {
+        if (pendingAvatarUrl) { prev.src = pendingAvatarUrl; prev.classList.remove('hidden'); }
+        else prev.classList.add('hidden');
       }
-      const blockBtn = document.getElementById('block-user-btn');
-      blockBtn.textContent = blockedUsers.has(u.login) ? '✅ Разблокировать' : '🚫 Заблокировать';
-      blockBtn.style.color = blockedUsers.has(u.login) ? '#22c55e' : '#fbbf24';
-    } else {
-      return;
-    }
-    infoModal.classList.remove('hidden');
-  };
-  document.getElementById('close-user-info-btn').onclick = () => document.getElementById('user-info-modal').classList.add('hidden');
+      const badge = document.getElementById('my-uid-badge');
+      if (badge) badge.textContent = 'Ваш ID: #' + (me.uid || '-----');
+      const statusSel = document.getElementById('status-emoji-select');
+      if (statusSel) statusSel.value = me.status_emoji || '';
+      const themeSel = document.getElementById('theme-select');
+      if (themeSel) themeSel.value = localStorage.getItem('avibe_theme') || 'default';
+      const wpSel = document.getElementById('wallpaper-select');
+      if (wpSel) wpSel.value = localStorage.getItem('avibe_wallpaper') || 'none';
+      const nameIn = document.getElementById('edit-name');
+      if (nameIn) nameIn.value = me.name || '';
+      const bioIn = document.getElementById('edit-bio');
+      if (bioIn) bioIn.value = me.bio || '';
+      const pinIn = document.getElementById('edit-pin');
+      if (pinIn) pinIn.value = localStorage.getItem('avibe_pin_' + me.login) || '';
+      const newPassIn = document.getElementById('edit-new-password');
+      if (newPassIn) newPassIn.value = '';
+      profModal.classList.remove('hidden');
+    };
+  }
+  const closeProfileBtn = document.getElementById('close-profile-btn');
+  if (closeProfileBtn && profModal) closeProfileBtn.onclick = () => profModal.classList.add('hidden');
 
-  document.getElementById('audio-call-btn').onclick = () => startCall(false);
-  document.getElementById('video-call-btn').onclick = () => startCall(true);
-  document.getElementById('hangup-call-btn').onclick = () => endCall(true);
-  document.getElementById('reject-call-btn').onclick = () => endCall(true);
+  const avatarInput = document.getElementById('avatar-file-input');
+  if (avatarInput) {
+    avatarInput.onchange = async (e) => {
+      const f = e.target.files?.[0];
+      if (!f) return;
+      const url = await uploadFile(f, f.name);
+      if (url) {
+        pendingAvatarUrl = url;
+        const prev = document.getElementById('edit-avatar-preview');
+        if (prev) { prev.src = url; prev.classList.remove('hidden'); }
+      }
+    };
+  }
+
+  const saveProfileBtn = document.getElementById('save-profile-btn');
+  if (saveProfileBtn) {
+    saveProfileBtn.onclick = async () => {
+      const name = (document.getElementById('edit-name')?.value || '').trim() || me.login;
+      const bio = (document.getElementById('edit-bio')?.value || '').trim();
+      const status_emoji = document.getElementById('status-emoji-select')?.value || '';
+      const theme = document.getElementById('theme-select')?.value || 'default';
+      const wallpaper = document.getElementById('wallpaper-select')?.value || 'none';
+      const pin = (document.getElementById('edit-pin')?.value || '').trim();
+      const newPass = (document.getElementById('edit-new-password')?.value || '').trim();
+
+      if (pin && (!/^\d{4}$/.test(pin))) return alert('PIN-код должен состоять ровно из 4 цифр');
+      if (newPass && newPass.length < 4) return alert('Новый пароль должен быть от 4 символов');
+
+      const updates = { name, bio, status_emoji, avatar_url: pendingAvatarUrl };
+      if (newPass) updates.password = newPass;
+
+      const { error } = await sb.from('users').update(updates).eq('login', me.login);
+      if (error) return alert('Ошибка сохранения профиля: ' + error.message);
+
+      Object.assign(me, updates);
+      localStorage.setItem('avibe_user', JSON.stringify(me));
+      if (pin) localStorage.setItem('avibe_pin_' + me.login, pin);
+      else localStorage.removeItem('avibe_pin_' + me.login);
+
+      applyTheme(theme);
+      applyWallpaper(wallpaper);
+      renderMyMiniProfile();
+      profModal?.classList.add('hidden');
+    };
+  }
+
+  const logoutBtn = document.getElementById('logout-btn');
+  if (logoutBtn) {
+    logoutBtn.onclick = async () => {
+      await sb.from('users').update({ online: false }).eq('login', me.login);
+      localStorage.removeItem('avibe_user');
+      location.reload();
+    };
+  }
+
+  const headerClickable = document.getElementById('chat-header-clickable');
+  if (headerClickable) {
+    headerClickable.onclick = () => {
+      if (!currentTarget) return;
+      const infoModal = document.getElementById('user-info-modal');
+      const dmBox = document.getElementById('dm-actions-box');
+      const grpBox = document.getElementById('group-add-member-box');
+      const vAv = document.getElementById('view-user-avatar');
+      const vFb = document.getElementById('view-user-fallback');
+      if (!infoModal || !dmBox || !grpBox || !vAv || !vFb) return;
+
+      if (currentChatType === 'group') {
+        const grp = groupsList.find(g => g.id === currentTarget) || allCommunities.find(g => g.id === currentTarget);
+        if (!grp) return;
+        dmBox.classList.add('hidden');
+        grpBox.classList.remove('hidden');
+        vAv.classList.add('hidden');
+        vFb.classList.remove('hidden');
+        vFb.textContent = (grp.name || 'G').charAt(0).toUpperCase();
+        const nameEl = document.getElementById('view-user-name');
+        if (nameEl) nameEl.textContent = grp.name;
+        const isOwner = grp.owner === me.login;
+        document.getElementById('add-member-row')?.classList.toggle('hidden', !isOwner);
+        document.getElementById('delete-group-btn')?.classList.toggle('hidden', !isOwner);
+        document.getElementById('leave-group-btn')?.classList.toggle('hidden', isOwner);
+      } else if (currentTarget !== me.login) {
+        const u = usersList.find(x => x.login === currentTarget);
+        if (!u) return;
+        grpBox.classList.add('hidden');
+        dmBox.classList.remove('hidden');
+        if (u.avatar_url) { vAv.src = u.avatar_url; vAv.classList.remove('hidden'); vFb.classList.add('hidden'); }
+        else { vAv.classList.add('hidden'); vFb.classList.remove('hidden'); vFb.textContent = (u.name || u.login || 'U').charAt(0).toUpperCase(); }
+        const nameEl = document.getElementById('view-user-name');
+        if (nameEl) nameEl.textContent = (u.name || u.login) + ' (#' + (u.uid || '-----') + ')';
+        const toggleContactBtn = document.getElementById('toggle-contact-btn');
+        if (toggleContactBtn) {
+          if (savedContacts.has(u.login)) {
+            toggleContactBtn.textContent = '✅ В контактах';
+            toggleContactBtn.className = 'secondary-btn';
+          } else {
+            toggleContactBtn.textContent = '➕ Добавить в контакты';
+            toggleContactBtn.className = 'primary-btn';
+          }
+        }
+        const blockBtn = document.getElementById('block-user-btn');
+        if (blockBtn) {
+          blockBtn.textContent = blockedUsers.has(u.login) ? '✅ Разблокировать' : '🚫 Заблокировать';
+          blockBtn.style.color = blockedUsers.has(u.login) ? '#22c55e' : '#fbbf24';
+        }
+      } else {
+        return;
+      }
+      infoModal.classList.remove('hidden');
+    };
+  }
+  const closeUserInfoBtn = document.getElementById('close-user-info-btn');
+  if (closeUserInfoBtn) {
+    closeUserInfoBtn.onclick = () => document.getElementById('user-info-modal')?.classList.add('hidden');
+  }
+
+  document.getElementById('audio-call-btn')?.addEventListener('click', () => startCall(false));
+  document.getElementById('video-call-btn')?.addEventListener('click', () => startCall(true));
+  document.getElementById('hangup-call-btn')?.addEventListener('click', () => endCall(true));
+  document.getElementById('reject-call-btn')?.addEventListener('click', () => endCall(true));
 }
 
 function setupRealtime() {
@@ -2200,7 +2461,7 @@ function setupRealtime() {
             unreadCounts[peer] = (unreadCounts[peer] || 0) + 1;
             playSound('recv');
             const senderUser = usersList.find(u => u.login === msg.sender);
-            showSystemNotification(senderUser ? senderUser.name : msg.sender, msg.text || 'Новое вложение', peer, isMyDm ? 'dm' : 'group');
+            showSystemNotification(senderUser ? (senderUser.name || senderUser.login) : msg.sender, msg.text || 'Новое вложение', peer, isMyDm ? 'dm' : 'group');
           }
         }
       }
@@ -2222,11 +2483,13 @@ function setupRealtime() {
       pendingOffer = payload.offer;
       iceCandidatesQueue = [];
       const caller = usersList.find(u => u.login === payload.from);
-      document.getElementById('call-peer-name').textContent = caller ? caller.name : payload.from;
-      document.getElementById('call-status-text').textContent = activeCallIsVideo ? 'Входящий видеозвонок...' : 'Входящий аудиозвонок...';
-      document.getElementById('incoming-call-controls').classList.remove('hidden');
-      document.getElementById('active-call-controls').classList.add('hidden');
-      document.getElementById('call-modal').classList.remove('hidden');
+      const nameEl = document.getElementById('call-peer-name');
+      if (nameEl) nameEl.textContent = caller ? (caller.name || caller.login) : payload.from;
+      const statusEl = document.getElementById('call-status-text');
+      if (statusEl) statusEl.textContent = activeCallIsVideo ? 'Входящий видеозвонок...' : 'Входящий аудиозвонок...';
+      document.getElementById('incoming-call-controls')?.classList.remove('hidden');
+      document.getElementById('active-call-controls')?.classList.add('hidden');
+      document.getElementById('call-modal')?.classList.remove('hidden');
     })
     .on('broadcast', { event: 'call-answer' }, async ({ payload }) => {
       if (payload?.target === me.login && peerConnection && payload.answer) {
@@ -2275,16 +2538,19 @@ async function checkScheduledMessages() {
 
 async function checkExpiredMessages() {
   const now = Date.now();
-  document.querySelectorAll('#messages-container .msg-row').forEach(async (row) => {
+  const rows = Array.from(document.querySelectorAll('#messages-container .msg-row'));
+  for (const row of rows) {
     const id = row.id.replace('msg-', '');
     const { data } = await sb.from('messages').select('expires_at').eq('id', id).maybeSingle();
     if (data?.expires_at && data.expires_at <= now) {
       await sb.from('messages').delete().eq('id', id);
       row.remove();
     }
-  });
+  }
 }
 
-document.getElementById('auth-btn').onclick = handleAuth;
-document.getElementById('pass-input').onkeydown = (e) => { if (e.key === 'Enter') handleAuth(); };
+const authBtnEl = document.getElementById('auth-btn');
+if (authBtnEl) authBtnEl.onclick = handleAuth;
+const passInputEl = document.getElementById('pass-input');
+if (passInputEl) passInputEl.onkeydown = (e) => { if (e.key === 'Enter') handleAuth(); };
 // === КОНЕЦ ЧАСТИ 4 ИЗ 4 ===
