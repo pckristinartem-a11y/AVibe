@@ -7,7 +7,7 @@
   <link rel="icon" href="data:image/svg+xml,<svg xmlns='http://w3.org' viewBox='0 0 36 36'><rect x='2' y='2' width='32' height='32' rx='10' fill='%2338bdf8'/><path d='M18 9L11 26H14.5L16 22H20L21.5 26H25L18 9ZM17 19L18 15.5L19 19H17Z' fill='%230f172a'/></svg>">
   <link rel="stylesheet" href="style.css?v=16">
   <meta name="theme-color" content="#0f172a">
-  <script src="https://jsdelivr.net"></script>
+  <script src="https://unpkg.com"></script>
 </head>
 <body>
   <div id="pin-lock-screen" class="auth-screen hidden" style="z-index: 200; position: fixed; inset: 0; background: var(--bg-main);">
@@ -141,7 +141,7 @@
       </div>
     </main>
   </div>
-  <!-- Модалка списка контактов -->
+
   <div id="contacts-modal" class="modal-backdrop hidden">
     <div class="modal-card" style="max-height: 85dvh;">
       <h3>👥 Мои контакты</h3>
@@ -154,7 +154,6 @@
     </div>
   </div>
 
-  <!-- Модалка записи видеокружка -->
   <div id="video-note-modal" class="modal-backdrop hidden">
     <div class="modal-card center-text" style="max-width: 340px;">
       <h3>⭕ Видеокружок</h3>
@@ -170,7 +169,6 @@
     </div>
   </div>
 
-  <!-- Модалка полноэкранного просмотра видеокружка -->
   <div id="vnote-viewer-modal" class="modal-backdrop hidden">
     <div class="lightbox-wrap" style="max-width: 420px; width: 92%;">
       <div class="lightbox-top">
@@ -181,7 +179,6 @@
     </div>
   </div>
 
-  <!-- Модалка создания опроса -->
   <div id="poll-modal" class="modal-backdrop hidden">
     <div class="modal-card">
       <h3>📊 Создать опрос</h3>
@@ -199,7 +196,6 @@
     </div>
   </div>
 
-  <!-- Окно аудио/видеозвонка -->
   <div id="call-modal" class="call-floating-window hidden">
     <div class="call-card">
       <div class="call-top-bar">
@@ -234,7 +230,6 @@
     <button id="expand-call-btn" class="call-min-btn" style="margin-left:6px;">↗</button>
   </div>
 
-  <!-- Модалка профиля, обоев и безопасности -->
   <div id="profile-modal" class="modal-backdrop hidden">
     <div class="modal-card" style="max-height: 90dvh; overflow-y: auto;">
       <h3>Профиль, обои и безопасность</h3>
@@ -243,7 +238,6 @@
         <label class="secondary-btn small-btn">📷 Выбрать фото профиля<input type="file" id="avatar-file-input" accept="image/*" hidden></label>
       </div>
       <div id="my-uid-badge" style="text-align:center; background:rgba(56,189,248,0.12); color:#38bdf8; padding:8px; border-radius:10px; font-weight:700; font-size:14px;">Ваш ID: -----</div>
-      
       <label class="field-label">Статус активности рядом с именем</label>
       <select id="status-emoji-select">
         <option value="">Без статуса</option>
@@ -253,7 +247,6 @@
         <option value="😴">😴 Сплю / Не беспокоить</option>
         <option value="🔥">🔥 На связи</option>
       </select>
-
       <label class="field-label">Тема оформления</label>
       <select id="theme-select">
         <option value="default">🌌 Тёмная ночь (стандартная)</option>
@@ -262,7 +255,6 @@
         <option value="purple">🔮 Фиолетовый неон</option>
         <option value="light">☀️ Светлая тема</option>
       </select>
-
       <label class="field-label">Обои для чатов</label>
       <select id="wallpaper-select">
         <option value="none">Стандартный фон</option>
@@ -271,12 +263,10 @@
         <option value="sunset">🌅 Вечерний закат</option>
         <option value="matrix">🟢 Цифровая сетка</option>
       </select>
-
       <label class="field-label">Отображаемое имя</label>
       <input type="text" id="edit-name" placeholder="Ваше имя">
       <label class="field-label">О себе</label>
       <textarea id="edit-bio" rows="2" placeholder="Расскажите о себе..."></textarea>
-
       <div class="security-box">
         <div style="font-weight:700; font-size:13px; color:#38bdf8; margin-bottom:6px;">🔐 Безопасность аккаунта</div>
         <label class="field-label">PIN-код на вход в приложение (4 цифры, пусто — без PIN)</label>
@@ -284,7 +274,6 @@
         <label class="field-label" style="margin-top:6px; display:block;">Новый пароль (оставьте пустым, если не меняете)</label>
         <input type="password" id="edit-new-password" placeholder="Новый пароль (от 4 символов)">
       </div>
-
       <div class="modal-buttons">
         <button id="save-profile-btn" class="primary-btn">Сохранить</button>
         <button id="close-profile-btn" class="secondary-btn">Отмена</button>
@@ -318,13 +307,11 @@
       <div id="view-user-fallback" class="avatar-large-fallback">U</div>
       <h3 id="view-user-name">Имя</h3>
       <p id="view-user-bio" class="muted-text" style="font-size:13px;"></p>
-
       <div id="dm-actions-box" class="hidden" style="width:100%; margin-top:6px; display:flex; flex-direction:column; gap:8px;">
         <button id="toggle-contact-btn" class="primary-btn" style="width:100%;">➕ Добавить в контакты</button>
         <button id="block-user-btn" class="secondary-btn" style="width:100%; color:#fbbf24;">🚫 Заблокировать</button>
         <button id="remove-friend-btn" class="secondary-btn" style="width:100%; color:#ef4444;">🗑️ Удалить друга</button>
       </div>
-
       <div id="group-add-member-box" class="hidden" style="width:100%; margin-top:6px; display:flex; flex-direction:column; gap:8px;">
         <div id="add-member-row" style="display:flex; gap:6px; width:100%;">
           <input type="text" id="add-member-uid-input" placeholder="5-значный ID друга" maxlength="5" style="flex:1; padding:8px 10px; font-size:13px;">
@@ -337,7 +324,6 @@
     </div>
   </div>
 
-  <!-- Модалка создания группы или канала -->
   <div id="create-group-modal" class="modal-backdrop hidden">
     <div class="modal-card" style="max-height: 90dvh; overflow-y: auto;">
       <h3>➕ Создать группу или канал</h3>
