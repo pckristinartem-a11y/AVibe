@@ -5,15 +5,9 @@
   <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no">
   <title>AVibe — Мессенджер</title>
   <link rel="icon" href="data:image/svg+xml,<svg xmlns='http://w3.org' viewBox='0 0 36 36'><rect x='2' y='2' width='32' height='32' rx='10' fill='%2338bdf8'/><path d='M18 9L11 26H14.5L16 22H20L21.5 26H25L18 9ZM17 19L18 15.5L19 19H17Z' fill='%230f172a'/></svg>">
-  <link rel="stylesheet" href="style.css?v=14">
+  <link rel="stylesheet" href="style.css?v=16">
   <meta name="theme-color" content="#0f172a">
-  <script>
-    if ('serviceWorker' in navigator) {
-      navigator.serviceWorker.getRegistrations().then(regs => {
-        for (let r of regs) r.unregister();
-      });
-    }
-  </script>
+  <script src="https://jsdelivr.net"></script>
 </head>
 <body>
   <div id="pin-lock-screen" class="auth-screen hidden" style="z-index: 200; position: fixed; inset: 0; background: var(--bg-main);">
@@ -50,7 +44,7 @@
           <span>AVibe</span>
         </div>
         <div style="display:flex; align-items:center; gap:5px;">
-          <button id="open-updates-btn" class="secondary-btn" style="padding:4px 8px; font-size:12px; border-radius:999px;" title="Что нового">v4.1</button>
+          <button id="open-updates-btn" class="secondary-btn" style="padding:4px 8px; font-size:12px; border-radius:999px;" title="Что нового">v4.3</button>
           <button id="open-contacts-btn" class="icon-circle-btn" title="Мои контакты">👥</button>
           <button id="open-create-group-btn" class="icon-circle-btn" title="Создать группу или канал">➕</button>
           <button id="open-profile-btn" class="icon-circle-btn" title="Настройки профиля и безопасность">⚙️</button>
@@ -117,13 +111,8 @@
         📢 В этом канале публикации может делать только создатель
       </div>
 
-      <!-- Панель инструментов прикрепления/игр/чеклистов -->
       <div id="extra-tools-menu" class="extra-tools-menu hidden">
         <label class="extra-tool-chip">📎 Файл / Фото<input type="file" id="media-input" hidden></label>
-        <button type="button" id="open-draw-btn" class="extra-tool-chip">🎨 Рисунок</button>
-        <button type="button" id="open-checklist-btn" class="extra-tool-chip">☑️ Чек-лист</button>
-        <button type="button" id="send-ttt-btn" class="extra-tool-chip">🎮 Крестики-нолики</button>
-        <button type="button" id="open-schedule-btn" class="extra-tool-chip">📅 Отложить</button>
         <button type="button" id="timer-btn" class="extra-tool-chip">⏱️ Таймер: выкл</button>
         <button type="button" id="open-poll-btn" class="extra-tool-chip hidden">📊 Опрос</button>
       </div>
@@ -143,16 +132,15 @@
       </div>
 
       <div class="chat-input-bar hidden" id="chat-input-bar">
-        <button id="toggle-extra-btn" class="tool-btn" title="Прикрепить, игры, чек-лист, таймер">➕</button>
+        <button id="toggle-extra-btn" class="tool-btn" title="Прикрепить файл, таймер, опрос">➕</button>
         <button id="emoji-btn" class="tool-btn" title="Эмодзи">😊</button>
-        <input type="text" id="msg-input" placeholder="Сообщение (или /dice, /coin)..." autocomplete="off">
+        <input type="text" id="msg-input" placeholder="Написать сообщение..." autocomplete="off">
         <button id="video-note-btn" class="tool-btn" title="Записать видеокружок">⭕</button>
         <button id="record-btn" class="tool-btn" title="Записать голосовое">🎤</button>
         <button id="send-btn" class="send-btn" title="Отправить">➤</button>
       </div>
     </main>
   </div>
-
   <!-- Модалка списка контактов -->
   <div id="contacts-modal" class="modal-backdrop hidden">
     <div class="modal-card" style="max-height: 85dvh;">
@@ -170,8 +158,9 @@
   <div id="video-note-modal" class="modal-backdrop hidden">
     <div class="modal-card center-text" style="max-width: 340px;">
       <h3>⭕ Видеокружок</h3>
-      <div class="video-note-preview-ring">
+      <div class="video-note-preview-ring" style="position:relative;">
         <video id="video-note-live" autoplay playsinline muted class="video-note-live"></video>
+        <button type="button" id="switch-vnote-cam-btn" class="icon-circle-btn" title="Переключить камеру" style="position:absolute; bottom:10px; right:10px; background:rgba(15,23,42,0.75);">🔄</button>
       </div>
       <div id="video-note-timer" style="font-weight:700; color:#38bdf8;">0:00</div>
       <div class="modal-buttons" style="width:100%;">
@@ -181,53 +170,14 @@
     </div>
   </div>
 
-  <!-- Модалка создания чек-листа -->
-  <div id="checklist-modal" class="modal-backdrop hidden">
-    <div class="modal-card">
-      <h3>☑️ Интерактивный чек-лист</h3>
-      <label class="field-label">Название списка</label>
-      <input type="text" id="cl-title-input" placeholder="Например: Список покупок или задач">
-      <label class="field-label">Пункты (каждый с новой строки)</label>
-      <textarea id="cl-items-input" rows="4" placeholder="Купить воду&#10;Взять зарядку&#10;Позвонить в 18:00"></textarea>
-      <div class="modal-buttons">
-        <button id="confirm-cl-btn" class="primary-btn">Отправить</button>
-        <button id="close-cl-btn" class="secondary-btn">Отмена</button>
+  <!-- Модалка полноэкранного просмотра видеокружка -->
+  <div id="vnote-viewer-modal" class="modal-backdrop hidden">
+    <div class="lightbox-wrap" style="max-width: 420px; width: 92%;">
+      <div class="lightbox-top">
+        <span style="font-weight:700; color:#38bdf8;">⭕ Видеокружок</span>
+        <button id="close-vnote-viewer-btn" class="icon-circle-btn">✕</button>
       </div>
-    </div>
-  </div>
-
-  <!-- Модалка отложенного сообщения -->
-  <div id="schedule-modal" class="modal-backdrop hidden">
-    <div class="modal-card">
-      <h3>📅 Отложенная отправка</h3>
-      <label class="field-label">Текст сообщения</label>
-      <input type="text" id="sched-text-input" placeholder="Введите текст...">
-      <label class="field-label">Дата и время отправки</label>
-      <input type="datetime-local" id="sched-time-input">
-      <div class="modal-buttons">
-        <button id="confirm-sched-btn" class="primary-btn">Запланировать</button>
-        <button id="close-sched-btn" class="secondary-btn">Отмена</button>
-      </div>
-    </div>
-  </div>
-
-  <!-- Модалка рисовалки -->
-  <div id="draw-modal" class="modal-backdrop hidden">
-    <div class="modal-card" style="max-width: 400px;">
-      <h3>🎨 Нарисовать скетч</h3>
-      <div class="draw-tools">
-        <button type="button" class="draw-color active" data-color="#38bdf8" style="background:#38bdf8;"></button>
-        <button type="button" class="draw-color" data-color="#ef4444" style="background:#ef4444;"></button>
-        <button type="button" class="draw-color" data-color="#22c55e" style="background:#22c55e;"></button>
-        <button type="button" class="draw-color" data-color="#facc15" style="background:#facc15;"></button>
-        <button type="button" class="draw-color" data-color="#ffffff" style="background:#ffffff;"></button>
-        <button type="button" id="clear-canvas-btn" class="secondary-btn small-btn" style="margin-left:auto;">Очистить</button>
-      </div>
-      <canvas id="sketch-canvas" width="350" height="260" class="sketch-canvas"></canvas>
-      <div class="modal-buttons">
-        <button id="send-sketch-btn" class="primary-btn">Отправить рисунок</button>
-        <button id="close-draw-btn" class="secondary-btn">Отмена</button>
-      </div>
+      <video id="vnote-viewer-video" controls playsinline style="width:100%; border-radius:16px; background:#000;"></video>
     </div>
   </div>
 
@@ -367,13 +317,7 @@
       <img id="view-user-avatar" src="" class="avatar-large hidden">
       <div id="view-user-fallback" class="avatar-large-fallback">U</div>
       <h3 id="view-user-name">Имя</h3>
-      <p id="view-user-login" class="muted-text">ID: -----</p>
-      <div class="bio-box" id="view-user-bio">О себе</div>
-
-      <div style="width:100%; display:flex; gap:8px; margin-top:6px;">
-        <button id="export-chat-btn" class="secondary-btn" style="flex:1; font-size:13px;">📥 Экспорт .txt</button>
-        <button id="clear-history-btn" class="secondary-btn" style="flex:1; font-size:13px; color:#fbbf24;">🧹 Очистить чат</button>
-      </div>
+      <p id="view-user-bio" class="muted-text" style="font-size:13px;"></p>
 
       <div id="dm-actions-box" class="hidden" style="width:100%; margin-top:6px; display:flex; flex-direction:column; gap:8px;">
         <button id="toggle-contact-btn" class="primary-btn" style="width:100%;">➕ Добавить в контакты</button>
@@ -393,7 +337,7 @@
     </div>
   </div>
 
-  <!-- Модалка создания группы или канала с выбором контактов -->
+  <!-- Модалка создания группы или канала -->
   <div id="create-group-modal" class="modal-backdrop hidden">
     <div class="modal-card" style="max-height: 90dvh; overflow-y: auto;">
       <h3>➕ Создать группу или канал</h3>
@@ -461,7 +405,6 @@
     </div>
   </div>
 
-<script src="app.js?v=16"></script>
-  <script src="app.js?v=15"></script>
+  <script src="app.js?v=16"></script>
 </body>
 </html>
